@@ -32,17 +32,9 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Setup Rust toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-            toolchain: stable
-            components: rustfmt, clippy
-            default: true
+        uses: dtolnay/rust-toolchain@stable
       - name: Build docs
-        uses: actions-rs/cargo@v1
-        with:
-            command: doc
-            args: --document-private-items --no-deps -p rtempest
-            env: RUSTDOCFLAGS=--cfg="docsrs"
+        run: cargo doc --document-private-items --no-deps -p rtempest
       - name: Fix index
         run: |
           echo "<meta http-equiv=\"refresh\" content=\"0; url=rtempest\">" > target/doc/index.html
