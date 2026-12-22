@@ -32,3 +32,23 @@ jobs:
     - uses: actions/checkout@v7
     - uses: dtolnay/rust-toolchain@stable
     - run: cargo test --all --all-features
+
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Nightly is only needed for -Z minimal-versions
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Audit latest versions
+        run: |
+          cargo generate-lockfile
+          cargo audit --deny unsound
+      # Cargo.lock is not published, so dependents can resolve versions as old
+      # as the minimums in Cargo.toml
+      - name: Audit minimum versions
+        run: |
+          cargo update -Z minimal-versions
+          cargo audit --deny unsound
