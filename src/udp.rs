@@ -12,7 +12,7 @@ use std::task::Poll;
 use tokio::net::UdpSocket;
 use tokio::sync::{
     mpsc,
-    mpsc::{Receiver, Sender},
+    mpsc::{Receiver, Sender, error::TrySendError},
 };
 
 /// Default Tempest UDP port
@@ -20,6 +20,11 @@ const DEFAULT_PORT: u16 = 50222;
 
 /// Default UDP buffer sized used in this crate
 const DEFAULT_BUFFER_SIZE: usize = 4096;
+
+/// Number of events the channel holds before the receiver reads them
+///
+/// This is large enough to hold a burst of packets that arrives before the receiver gets to run.
+const CHANNEL_CAPACITY: usize = 256;
 
 /// Inner data structure of `Tempest` containing cached hubs and stations
 #[derive(Clone)]
@@ -566,6 +571,9 @@ impl Tempest {
     ///
     /// Returns a `Tempest` instance along with a Tokio receiver containining a weather event as an `EventType`
     ///
+    /// The cache always updates, even if the receiver is not read. The receiver holds up to 256 unread events,
+    /// and new events are dropped while it is full.
+    ///
     /// The cache still updates if the receiver is dropped. The listener stops after the receiver and every
     /// clone of the `Tempest` instance are dropped. If a `Tempest` instance is dropped last, the listener stops
     /// when the next packet arrives.
@@ -607,7 +615,7 @@ impl Tempest {
         station_filter: Option<Vec<String>>,
     ) -> (Tempest, Receiver<EventType>) {
         let mut tempest = Tempest::bind(address, port).await;
-        let (tx, rx) = mpsc::channel(16);
+        let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
 
         let tempest_clone: Tempest = tempest.clone();
 
@@ -662,7 +670,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::Observation(event)).await;
+                                    send_event(&tx, EventType::Observation(event), caching).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid obs_st packet: {e}"),
@@ -682,7 +690,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::Air(event)).await;
+                                    send_event(&tx, EventType::Air(event), caching).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid obs_air packet: {e}"),
@@ -702,7 +710,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::Sky(event)).await;
+                                    send_event(&tx, EventType::Sky(event), caching).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid obs_sky packet: {e}"),
@@ -722,7 +730,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::HubStatus(event)).await;
+                                    send_event(&tx, EventType::HubStatus(event), caching).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid hub_status packet: {e}"),
@@ -742,7 +750,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::RapidWind(event)).await;
+                                    send_event(&tx, EventType::RapidWind(event), caching).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid rapid_wind packet: {e}"),
@@ -762,7 +770,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::Rain(event)).await;
+                                    send_event(&tx, EventType::Rain(event), caching).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid evt_precip packet: {e}"),
@@ -782,7 +790,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::Lightning(event)).await;
+                                    send_event(&tx, EventType::Lightning(event), caching).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid evt_strike packet: {e}"),
@@ -802,7 +810,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::DeviceStatus(event)).await;
+                                    send_event(&tx, EventType::DeviceStatus(event), caching).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid device_status packet: {e}"),
@@ -816,6 +824,20 @@ impl Tempest {
         });
 
         (tempest_clone, rx)
+    }
+}
+
+/// Send an event to the receiver
+///
+/// With caching on, an event is dropped if the channel is full, so that an unread receiver cannot stop
+/// cache updates. Without caching, this waits until the receiver makes space.
+///
+/// Errors from a dropped receiver are ignored, because the listener checks for that before each packet.
+async fn send_event(tx: &Sender<EventType>, event: EventType, caching: bool) {
+    if !caching {
+        let _ = tx.send(event).await;
+    } else if let Err(TrySendError::Full(_)) = tx.try_send(event) {
+        debug!("Dropping an event because the receiver is full");
     }
 }
 
@@ -1379,5 +1401,26 @@ mod test {
         drop(tempest);
         mock.send(get_station_observation_payload(), port);
         assert!(port_is_released(port).await);
+    }
+
+    #[tokio::test]
+    async fn cache_updates_when_receiver_is_not_read() {
+        let (mock, tempest, _receiver, port) = test_setup(true).await;
+
+        // fill the channel
+        for _ in 0..CHANNEL_CAPACITY + 1 {
+            mock.send(get_rapidwind_payload(), port);
+            tokio::task::yield_now().await;
+        }
+
+        mock.send(get_secondary_station_observation_payload(), port);
+
+        timeout(Duration::from_secs(5), async {
+            while tempest.get_station_by_sn("ST-00000513").is_none() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("Cache stopped updating when the channel was full");
     }
 }
