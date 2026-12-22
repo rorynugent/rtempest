@@ -8,6 +8,7 @@
 - Do not print to the terminal. The crate now sends its messages to the `log` crate.
 - Stop the listener and release the port when no code uses the data.
 - Update the cache even if the application does not read the receiver. With the cache on, the receiver holds a maximum of 256 unread events. When it is full, the listener discards new events.
+- **Breaking:** Observation timestamps are now `u64`. The `f32` timestamps had an error of up to 64 seconds.
 
 [Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
 

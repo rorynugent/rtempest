@@ -456,6 +456,11 @@ fn value_at<T: Copy>(obs: &[Vec<T>], index: usize) -> Option<T> {
     obs.first()?.get(index).copied()
 }
 
+/// Get a value that can be null from the first observation, or `None` if it is missing
+fn optional_f32_at(obs: &[Vec<Option<f64>>], index: usize) -> Option<Option<f32>> {
+    value_at(obs, index).map(|value| value.map(|value| value as f32))
+}
+
 /// Rain start event for a station
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RainStartEvent {
@@ -589,7 +594,7 @@ pub struct ObservationAirEvent {
     serial_number: String,
     r#type: String,
     hub_sn: String,
-    obs: Vec<Vec<f32>>,
+    obs: Vec<Vec<f64>>,
     firmware_revision: u16,
 }
 
@@ -598,7 +603,7 @@ impl fmt::Display for ObservationAirEvent {
         write!(
             f,
             "ObservationAirEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Station Pressure: {}, Air Temperature: {}, Relative Humidity: {}%, Lightning Strike Count: {}, Lightning Strike Avg Distance: {} km, Battery Voltage: {}V, Report Interval: {})",
-            self.get_timestamp().unwrap_or(0.0),
+            self.get_timestamp().unwrap_or(0),
             self.get_serial_number(),
             self.get_hub_sn(),
             self.get_firmware_revision(),
@@ -626,7 +631,7 @@ impl ObservationAirEvent {
         self.firmware_revision
     }
 
-    pub fn get_timestamp(&self) -> Result<f32, EventError> {
+    pub fn get_timestamp(&self) -> Result<u64, EventError> {
         let data = value_at(&self.obs, 0).ok_or_else(|| {
             debug!(
                 "Unable to retrieve timestamp from {}",
@@ -635,7 +640,7 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as u64)
     }
 
     pub fn get_station_pressure(&self) -> Result<f32, EventError> {
@@ -647,7 +652,7 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_air_temperature(&self) -> Result<f32, EventError> {
@@ -659,7 +664,7 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_relative_humidity(&self) -> Result<f32, EventError> {
@@ -671,7 +676,7 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_lightning_count(&self) -> Result<f32, EventError> {
@@ -683,7 +688,7 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_lightning_avg_distance(&self) -> Result<f32, EventError> {
@@ -695,7 +700,7 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_battery_voltage(&self) -> Result<f32, EventError> {
@@ -707,7 +712,7 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_report_interval(&self) -> Result<f32, EventError> {
@@ -719,7 +724,7 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 }
 
@@ -729,7 +734,7 @@ pub struct ObservationSkyEvent {
     serial_number: String,
     r#type: String,
     hub_sn: String,
-    obs: Vec<Vec<Option<f32>>>,
+    obs: Vec<Vec<Option<f64>>>,
     firmware_revision: u16,
 }
 
@@ -759,9 +764,9 @@ impl ObservationSkyEvent {
         self.firmware_revision
     }
 
-    pub fn get_timestamp(&self) -> Result<Option<f32>, EventError> {
+    pub fn get_timestamp(&self) -> Result<Option<u64>, EventError> {
         match value_at(&self.obs, 0) {
-            Some(value) => Ok(value),
+            Some(value) => Ok(value.map(|value| value as u64)),
             None => {
                 debug!(
                     "Unable to retrieve timestamp from {}",
@@ -773,146 +778,113 @@ impl ObservationSkyEvent {
     }
 
     pub fn get_illuminance(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(1).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve illuminance from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 1).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve illuminance from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_uv(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(2).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve UV from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 2).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve UV from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_rain_prev_min(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(3).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve rain previous minute from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 3).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve rain previous minute from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_wind_lull(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(4).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve wind lull from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 4).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve wind lull from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_wind_avg(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(5).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve wind avg from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 5).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve wind avg from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_wind_gust(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(6).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve wind gust from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 6).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve wind gust from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_wind_direction(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(7).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve wind direction from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 7).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve wind direction from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_battery_voltage(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(8).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve battery voltage from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 8).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve battery voltage from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_report_interval(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(9).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve report interval from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 9).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve report interval from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_solar_radiation(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(10).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve solar radiation from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 10).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve solar radiation from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_local_day_rain_accum(&self) -> Result<Option<f32>, EventError> {
-        self.obs
-            .first()
-            .and_then(|vec| vec.get(11).copied())
-            .ok_or_else(|| {
-                debug!(
-                    "Unable to retrieve local day rain accumulation from {}",
-                    std::any::type_name::<Self>()
-                );
-                EventError::ParseError
-            })
+        optional_f32_at(&self.obs, 11).ok_or_else(|| {
+            debug!(
+                "Unable to retrieve local day rain accumulation from {}",
+                std::any::type_name::<Self>()
+            );
+            EventError::ParseError
+        })
     }
 
     pub fn get_precip_type(&self) -> Result<PrecipitationType, EventError> {
@@ -943,7 +915,7 @@ impl ObservationSkyEvent {
     }
 
     pub fn get_wind_sample_interval(&self) -> Result<Option<f32>, EventError> {
-        match value_at(&self.obs, 13) {
+        match optional_f32_at(&self.obs, 13) {
             Some(value) => Ok(value),
             None => {
                 debug!(
@@ -962,7 +934,7 @@ pub struct ObservationEvent {
     serial_number: String,
     r#type: String,
     hub_sn: String,
-    obs: Vec<Vec<f32>>,
+    obs: Vec<Vec<f64>>,
     firmware_revision: u16,
 }
 
@@ -971,7 +943,7 @@ impl fmt::Display for ObservationEvent {
         write!(
             f,
             "ObservationEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Wind Lull: {} m/s, Wind Avg: {} m/s, Wind Gust: {} m/s, Wind Direction: {}°, Wind Sample Interval: {}s, Station Pressure: {} MB, Air Temperature: {}°C, Relative Humidity: {}%, Illuminance: {} lux, UV: {} Index, Solar Radiation: {} W/m^2, Rain Previous Minute: {} mm, Precipitation: {}, Lightning Strike Avg Distance: {} km, Lightning Strike Count: {}, Battery: {}V, Report Interval: {} min(s)",
-            self.get_timestamp().unwrap_or(0.0),
+            self.get_timestamp().unwrap_or(0),
             self.get_serial_number(),
             self.get_hub_sn(),
             self.get_firmware_revision(),
@@ -1009,7 +981,7 @@ impl ObservationEvent {
         self.firmware_revision
     }
 
-    pub fn get_timestamp(&self) -> Result<f32, EventError> {
+    pub fn get_timestamp(&self) -> Result<u64, EventError> {
         let data = value_at(&self.obs, 0).ok_or_else(|| {
             debug!(
                 "Unable to retrieve timestamp from {}",
@@ -1018,7 +990,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as u64)
     }
 
     pub fn get_wind_lull(&self) -> Result<f32, EventError> {
@@ -1030,7 +1002,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_wind_avg(&self) -> Result<f32, EventError> {
@@ -1042,7 +1014,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_wind_gust(&self) -> Result<f32, EventError> {
@@ -1054,7 +1026,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_wind_direction(&self) -> Result<f32, EventError> {
@@ -1066,7 +1038,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_wind_sample_interval(&self) -> Result<f32, EventError> {
@@ -1078,7 +1050,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_station_pressure(&self) -> Result<f32, EventError> {
@@ -1090,7 +1062,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_air_temperature(&self) -> Result<f32, EventError> {
@@ -1102,7 +1074,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_rh(&self) -> Result<f32, EventError> {
@@ -1114,7 +1086,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_illuminance(&self) -> Result<f32, EventError> {
@@ -1126,7 +1098,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_uv(&self) -> Result<f32, EventError> {
@@ -1138,7 +1110,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_solar_radiation(&self) -> Result<f32, EventError> {
@@ -1150,7 +1122,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_rain_amount_prev_min(&self) -> Result<f32, EventError> {
@@ -1162,7 +1134,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_precip_type(&self) -> Result<PrecipitationType, EventError> {
@@ -1195,7 +1167,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_lightning_strike_count(&self) -> Result<f32, EventError> {
@@ -1207,7 +1179,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_battery_voltage(&self) -> Result<f32, EventError> {
@@ -1219,7 +1191,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 
     pub fn get_report_interval(&self) -> Result<f32, EventError> {
@@ -1231,7 +1203,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data)
+        Ok(data as f32)
     }
 }
 
@@ -1660,7 +1632,7 @@ mod test {
         assert_eq!(air.get_serial_number(), "AR-00004049");
         assert_eq!(air.get_hub_sn(), "HB-00000001");
         assert_eq!(air.get_firmware_revision(), 17);
-        assert_eq!(air.get_timestamp(), Ok(1493164835.0));
+        assert_eq!(air.get_timestamp(), Ok(1493164835));
         assert_eq!(air.get_station_pressure(), Ok(835.0));
         assert_eq!(air.get_air_temperature(), Ok(10.0));
         assert_eq!(air.get_relative_humidity(), Ok(45.0));
@@ -1698,7 +1670,7 @@ mod test {
         assert_eq!(sky.get_serial_number(), "SK-00008453");
         assert_eq!(sky.get_hub_sn(), "HB-00000001");
         assert_eq!(sky.get_firmware_revision(), 29);
-        assert_eq!(sky.get_timestamp(), Ok(Some(1493321340.0)));
+        assert_eq!(sky.get_timestamp(), Ok(Some(1493321340)));
         assert_eq!(sky.get_illuminance(), Ok(Some(9000.0)));
         assert_eq!(sky.get_uv(), Ok(Some(10.0)));
         assert_eq!(sky.get_rain_prev_min(), Ok(Some(0.0)));
@@ -1746,7 +1718,7 @@ mod test {
         assert_eq!(observation.get_serial_number(), "ST-00000512");
         assert_eq!(observation.get_hub_sn(), "HB-00013030");
         assert_eq!(observation.get_firmware_revision(), 129);
-        assert_eq!(observation.get_timestamp(), Ok(1588948614.0));
+        assert_eq!(observation.get_timestamp(), Ok(1588948614));
         assert_eq!(observation.get_wind_lull(), Ok(0.18));
         assert_eq!(observation.get_wind_avg(), Ok(0.22));
         assert_eq!(observation.get_wind_gust(), Ok(0.27));
@@ -1833,7 +1805,7 @@ mod test {
                 obs: obs.clone(),
                 firmware_revision: 129,
             };
-            assert_eq!(st.get_timestamp(), ERR);
+            assert_eq!(st.get_timestamp(), Err(EventError::ParseError));
             assert_eq!(st.get_wind_lull(), ERR);
             assert_eq!(st.get_wind_avg(), ERR);
             assert_eq!(st.get_wind_gust(), ERR);
@@ -1859,7 +1831,7 @@ mod test {
                 obs,
                 firmware_revision: 17,
             };
-            assert_eq!(air.get_timestamp(), ERR);
+            assert_eq!(air.get_timestamp(), Err(EventError::ParseError));
             assert_eq!(air.get_station_pressure(), ERR);
             assert_eq!(air.get_air_temperature(), ERR);
             assert_eq!(air.get_relative_humidity(), ERR);
