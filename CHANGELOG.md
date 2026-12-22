@@ -6,6 +6,7 @@
 - Fix a panic that stopped the listener. A packet with too few values caused the panic.
 - Fix `get_prev_rain_start`. It returned `None` if the station was already in the cache.
 - Do not print to the terminal. The crate now sends its messages to the `log` crate.
+- Stop the listener and release the port when no code uses the data.
 
 [Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
 

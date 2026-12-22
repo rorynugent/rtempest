@@ -3,10 +3,17 @@
 use crate::data::*;
 use log::{debug, error, trace, warn};
 use serde_json::{Error, Value};
-use std::net::Ipv4Addr;
+use std::future::{Future, poll_fn};
+use std::io;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::pin::pin;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::task::Poll;
 use tokio::net::UdpSocket;
-use tokio::sync::{mpsc, mpsc::Receiver};
+use tokio::sync::{
+    mpsc,
+    mpsc::{Receiver, Sender},
+};
 
 /// Default Tempest UDP port
 const DEFAULT_PORT: u16 = 50222;
@@ -549,6 +556,7 @@ impl Tempest {
     ///
     /// Returns a Tokio receiver containing a weather event as an `EventType`.
     /// The `Tempest` instance is disregarded in this use case.
+    /// The listener stops when the receiver is dropped.
     pub async fn listen_udp() -> Receiver<EventType> {
         let (_, rx) = Tempest::listen_udp_internal(None, None, false, None).await;
         rx
@@ -557,6 +565,10 @@ impl Tempest {
     /// Listen to UDP packets sent from the WeatherFlow Tempest hub and cache data about hubs and stations reporting events
     ///
     /// Returns a `Tempest` instance along with a Tokio receiver containining a weather event as an `EventType`
+    ///
+    /// The cache still updates if the receiver is dropped. The listener stops after the receiver and every
+    /// clone of the `Tempest` instance are dropped. If a `Tempest` instance is dropped last, the listener stops
+    /// when the next packet arrives.
     pub async fn listen_udp_with_cache() -> (Tempest, Receiver<EventType>) {
         Tempest::listen_udp_internal(None, None, true, None).await
     }
@@ -565,6 +577,7 @@ impl Tempest {
     ///
     /// Returns a Tokio receiver accepting weather events as an `EventType`.
     /// The `Tempest` instance is disregarded in this use case.
+    /// The listener stops when the receiver is dropped.
     pub async fn listen_udp_subscribe(station_filter: Vec<&str>) -> Receiver<EventType> {
         let station_filter = station_filter
             .iter()
@@ -603,7 +616,21 @@ impl Tempest {
                 let mut recv_buffer: Vec<u8> = vec![0; DEFAULT_BUFFER_SIZE];
 
                 // receive udp packet into buffer
-                let len = match tempest.recv.recv_from(&mut recv_buffer).await {
+                let received = if tx.is_closed() {
+                    // without a receiver, only a cache that can still be read needs updates
+                    if !caching || Arc::strong_count(&tempest.inner) == 1 {
+                        debug!("Stopping the listener as nothing uses its data");
+                        break;
+                    }
+                    tempest.recv.recv_from(&mut recv_buffer).await
+                } else {
+                    match recv_unless_closed(&tempest.recv, &mut recv_buffer, &tx).await {
+                        Some(received) => received,
+                        None => continue,
+                    }
+                };
+
+                let len = match received {
                     Ok((len, _addr)) => len,
                     Err(e) => {
                         error!("Failed to receive UDP packet: {e}");
@@ -635,10 +662,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx
-                                        .send(EventType::Observation(event))
-                                        .await
-                                        .inspect_err(|e| debug!("Unable to send {e:?}"));
+                                    let _ = tx.send(EventType::Observation(event)).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid obs_st packet: {e}"),
@@ -658,9 +682,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::Air(event)).await.inspect_err(|e| {
-                                        debug!("Unable to send {e:?}");
-                                    });
+                                    let _ = tx.send(EventType::Air(event)).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid obs_air packet: {e}"),
@@ -680,9 +702,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::Sky(event)).await.inspect_err(|e| {
-                                        debug!("Unable to send {e:?}");
-                                    });
+                                    let _ = tx.send(EventType::Sky(event)).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid obs_sky packet: {e}"),
@@ -702,10 +722,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx
-                                        .send(EventType::HubStatus(event))
-                                        .await
-                                        .inspect_err(|e| debug!("Unable to send {e:?}"));
+                                    let _ = tx.send(EventType::HubStatus(event)).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid hub_status packet: {e}"),
@@ -725,11 +742,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::RapidWind(event)).await.inspect_err(
-                                        |e| {
-                                            debug!("Unable to send {e:?}");
-                                        },
-                                    );
+                                    let _ = tx.send(EventType::RapidWind(event)).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid rapid_wind packet: {e}"),
@@ -749,10 +762,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ =
-                                        tx.send(EventType::Rain(event)).await.inspect_err(|e| {
-                                            debug!("Unable to send {e:?}");
-                                        });
+                                    let _ = tx.send(EventType::Rain(event)).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid evt_precip packet: {e}"),
@@ -772,11 +782,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx.send(EventType::Lightning(event)).await.inspect_err(
-                                        |e| {
-                                            debug!("Unable to send {e:?}");
-                                        },
-                                    );
+                                    let _ = tx.send(EventType::Lightning(event)).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid evt_strike packet: {e}"),
@@ -796,12 +802,7 @@ impl Tempest {
                                 if station_filter.clone().is_none_or(|stations| {
                                     stations.contains(&event.get_serial_number())
                                 }) {
-                                    let _ = tx
-                                        .send(EventType::DeviceStatus(event))
-                                        .await
-                                        .inspect_err(|e| {
-                                            debug!("Unable to send {e:?}");
-                                        });
+                                    let _ = tx.send(EventType::DeviceStatus(event)).await;
                                 }
                             }
                             Err(e) => warn!("Ignoring an invalid device_status packet: {e}"),
@@ -816,6 +817,25 @@ impl Tempest {
 
         (tempest_clone, rx)
     }
+}
+
+/// Receive a packet, or return `None` as soon as the event receiver is dropped
+async fn recv_unless_closed(
+    socket: &UdpSocket,
+    buffer: &mut [u8],
+    tx: &Sender<EventType>,
+) -> Option<io::Result<(usize, SocketAddr)>> {
+    let mut closed = pin!(tx.closed());
+    let mut received = pin!(socket.recv_from(buffer));
+
+    poll_fn(|cx| {
+        if closed.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(None);
+        }
+
+        received.as_mut().poll(cx).map(Some)
+    })
+    .await
 }
 
 #[cfg(test)]
@@ -1316,5 +1336,48 @@ mod test {
     #[tokio::test]
     async fn short_packets_without_cache() {
         survives_short_packets(false).await;
+    }
+
+    /// Wait until the port is free, which shows that the listener stopped and closed its socket
+    async fn port_is_released(port: u16) -> bool {
+        for _ in 0..100 {
+            if std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        false
+    }
+
+    #[tokio::test]
+    async fn listener_stops_when_receiver_is_dropped() {
+        let (_mock, tempest, receiver, port) = test_setup(false).await;
+
+        drop(tempest);
+        drop(receiver);
+
+        assert!(port_is_released(port).await);
+    }
+
+    #[tokio::test]
+    async fn cache_updates_without_receiver_until_tempest_is_dropped() {
+        let (mock, tempest, receiver, port) = test_setup(true).await;
+        drop(receiver);
+
+        // the cache still works without a receiver
+        mock.send(get_station_observation_payload(), port);
+        timeout(Duration::from_secs(5), async {
+            while tempest.station_count() == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("Cache was not updated after the receiver was dropped");
+
+        // the listener stops at the next packet once nothing can read the cache
+        drop(tempest);
+        mock.send(get_station_observation_payload(), port);
+        assert!(port_is_released(port).await);
     }
 }
