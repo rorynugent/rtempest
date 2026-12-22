@@ -169,6 +169,9 @@ impl Tempest {
         let index = self.get_station_index(&event.get_serial_number());
 
         if let Some(index) = index {
+            self.write_inner().stations_cached[index].prev_rain_timestamp =
+                Some(event.get_timestamp());
+
             self.write_inner().stations_cached[index]
                 .rain_event
                 .replace(event);
@@ -978,6 +981,19 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
+        assert_eq!(tempest.get_prev_rain_start("ST-00000512"), Some(1493322445));
+    }
+
+    #[tokio::test]
+    async fn cache_rain_event_after_observation() {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+
+        mock.send(get_station_observation_payload(), port);
+        receiver.recv().await;
+        assert_eq!(tempest.get_prev_rain_start("ST-00000512"), None);
+
+        mock.send(get_rain_payload(), port);
+        receiver.recv().await;
         assert_eq!(tempest.get_prev_rain_start("ST-00000512"), Some(1493322445));
     }
 
