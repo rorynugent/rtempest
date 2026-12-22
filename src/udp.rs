@@ -18,7 +18,7 @@ use tokio::sync::{
 /// Default Tempest UDP port
 const DEFAULT_PORT: u16 = 50222;
 
-/// Default UDP buffer sized used in this crate
+/// Default UDP buffer size used in this crate
 const DEFAULT_BUFFER_SIZE: usize = 4096;
 
 /// Number of events the channel holds before the receiver reads them
@@ -99,60 +99,60 @@ impl Tempest {
         self.write_inner().hubs_cached.push(hub_data);
     }
 
-    /// Cache a ObservationEvent into the station cache
+    /// Cache an ObservationEvent into the station cache
     fn cache_station_observation(&mut self, observation: ObservationEvent) {
-        let index = self.get_station_index(&observation.get_serial_number());
+        let index = self.get_station_index(observation.serial_number());
 
         if let Some(index) = index {
             // general station info
             self.write_inner().stations_cached[index].firmware_revision =
-                Some(observation.get_firmware_revision());
+                Some(observation.firmware_revision());
 
-            self.write_inner().stations_cached[index].hub_sn = observation.get_hub_sn();
+            self.write_inner().stations_cached[index].hub_sn = observation.hub_sn().to_string();
 
             self.write_inner().stations_cached[index].serial_number =
-                observation.get_serial_number();
+                observation.serial_number().to_string();
 
             self.write_inner().stations_cached[index].battery_voltage =
-                observation.get_battery_voltage().ok();
+                observation.battery_voltage().ok();
 
             // common weather data
             self.write_inner().stations_cached[index].station_pressure =
-                observation.get_station_pressure().ok();
+                observation.station_pressure().ok();
 
             self.write_inner().stations_cached[index].air_temperature =
-                observation.get_air_temperature().ok();
+                observation.air_temperature().ok();
 
-            self.write_inner().stations_cached[index].relative_humidity = observation.get_rh().ok();
+            self.write_inner().stations_cached[index].relative_humidity =
+                observation.relative_humidity().ok();
 
             self.write_inner().stations_cached[index].lightning_strike_count =
-                observation.get_lightning_strike_count().ok();
+                observation.lightning_strike_count().ok();
 
             self.write_inner().stations_cached[index].lightning_strike_avg_distance =
-                observation.get_lightning_avg_distance().ok();
+                observation.lightning_avg_distance().ok();
 
-            self.write_inner().stations_cached[index].illuminance =
-                observation.get_illuminance().ok();
+            self.write_inner().stations_cached[index].illuminance = observation.illuminance().ok();
 
-            self.write_inner().stations_cached[index].uv = observation.get_uv().ok();
+            self.write_inner().stations_cached[index].uv = observation.uv().ok();
 
             self.write_inner().stations_cached[index].rain_amount_prev_minute =
-                observation.get_rain_amount_prev_min().ok();
+                observation.rain_amount_prev_min().ok();
 
-            self.write_inner().stations_cached[index].wind_lull = observation.get_wind_lull().ok();
+            self.write_inner().stations_cached[index].wind_lull = observation.wind_lull().ok();
 
-            self.write_inner().stations_cached[index].wind_avg = observation.get_wind_avg().ok();
+            self.write_inner().stations_cached[index].wind_avg = observation.wind_avg().ok();
 
-            self.write_inner().stations_cached[index].wind_gust = observation.get_wind_gust().ok();
+            self.write_inner().stations_cached[index].wind_gust = observation.wind_gust().ok();
 
             self.write_inner().stations_cached[index].wind_direction =
-                observation.get_wind_direction().ok();
+                observation.wind_direction().ok();
 
             self.write_inner().stations_cached[index].solar_radiation =
-                observation.get_solar_radiation().ok();
+                observation.solar_radiation().ok();
 
             self.write_inner().stations_cached[index].precipitation_type =
-                observation.get_precip_type().ok();
+                observation.precip_type().ok();
 
             // cache event
             self.write_inner().stations_cached[index]
@@ -165,7 +165,7 @@ impl Tempest {
 
     /// Cache a RapidWindEvent into the station cache
     fn cache_station_wind_event(&mut self, event: RapidWindEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
+        let index = self.get_station_index(event.serial_number());
 
         if let Some(index) = index {
             self.write_inner().stations_cached[index]
@@ -178,11 +178,10 @@ impl Tempest {
 
     /// Cache a RainStartEvent into the station cache
     fn cache_station_rain_event(&mut self, event: RainStartEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
+        let index = self.get_station_index(event.serial_number());
 
         if let Some(index) = index {
-            self.write_inner().stations_cached[index].prev_rain_timestamp =
-                Some(event.get_timestamp());
+            self.write_inner().stations_cached[index].prev_rain_timestamp = Some(event.timestamp());
 
             self.write_inner().stations_cached[index]
                 .rain_event
@@ -194,7 +193,7 @@ impl Tempest {
 
     /// Cache a LightningStrikeEvent into the station cache
     fn cache_station_lightning_event(&mut self, event: LightningStrikeEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
+        let index = self.get_station_index(event.serial_number());
 
         if let Some(index) = index {
             self.write_inner().stations_cached[index]
@@ -205,37 +204,38 @@ impl Tempest {
         }
     }
 
-    /// Cache a ObservationAirEvent into the station cache
+    /// Cache an ObservationAirEvent into the station cache
     fn cache_station_air_event(&mut self, event: ObservationAirEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
+        let index = self.get_station_index(event.serial_number());
 
         if let Some(index) = index {
             // general station info
-            self.write_inner().stations_cached[index].serial_number = event.get_serial_number();
+            self.write_inner().stations_cached[index].serial_number =
+                event.serial_number().to_string();
 
-            self.write_inner().stations_cached[index].hub_sn = event.get_hub_sn();
+            self.write_inner().stations_cached[index].hub_sn = event.hub_sn().to_string();
 
             self.write_inner().stations_cached[index].firmware_revision =
-                Some(event.get_firmware_revision());
+                Some(event.firmware_revision());
 
             self.write_inner().stations_cached[index].battery_voltage =
-                event.get_battery_voltage().ok();
+                event.battery_voltage().ok();
 
             // common weather data
             self.write_inner().stations_cached[index].station_pressure =
-                event.get_station_pressure().ok();
+                event.station_pressure().ok();
 
             self.write_inner().stations_cached[index].air_temperature =
-                event.get_air_temperature().ok();
+                event.air_temperature().ok();
 
             self.write_inner().stations_cached[index].relative_humidity =
-                event.get_relative_humidity().ok();
+                event.relative_humidity().ok();
 
             self.write_inner().stations_cached[index].lightning_strike_count =
-                event.get_lightning_count().ok();
+                event.lightning_strike_count().ok();
 
             self.write_inner().stations_cached[index].lightning_strike_avg_distance =
-                event.get_lightning_avg_distance().ok();
+                event.lightning_avg_distance().ok();
 
             // cache event
             self.write_inner().stations_cached[index]
@@ -246,48 +246,48 @@ impl Tempest {
         }
     }
 
-    /// Cache a ObservationSkyEvent into the station cache
+    /// Cache an ObservationSkyEvent into the station cache
     fn cache_station_sky_event(&mut self, event: ObservationSkyEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
+        let index = self.get_station_index(event.serial_number());
 
         if let Some(index) = index {
             // general station info
-            self.write_inner().stations_cached[index].serial_number = event.get_serial_number();
+            self.write_inner().stations_cached[index].serial_number =
+                event.serial_number().to_string();
 
-            self.write_inner().stations_cached[index].hub_sn = event.get_hub_sn();
+            self.write_inner().stations_cached[index].hub_sn = event.hub_sn().to_string();
 
             self.write_inner().stations_cached[index].firmware_revision =
-                Some(event.get_firmware_revision());
+                Some(event.firmware_revision());
 
             self.write_inner().stations_cached[index].battery_voltage =
-                event.get_battery_voltage().unwrap_or_default();
+                event.battery_voltage().unwrap_or_default();
 
             // common weather data
             self.write_inner().stations_cached[index].illuminance =
-                event.get_illuminance().unwrap_or_default();
+                event.illuminance().unwrap_or_default();
 
-            self.write_inner().stations_cached[index].uv = event.get_uv().unwrap_or_default();
+            self.write_inner().stations_cached[index].uv = event.uv().unwrap_or_default();
 
             self.write_inner().stations_cached[index].rain_amount_prev_minute =
-                event.get_rain_prev_min().unwrap_or_default();
+                event.rain_amount_prev_min().unwrap_or_default();
 
             self.write_inner().stations_cached[index].wind_lull =
-                event.get_wind_lull().unwrap_or_default();
+                event.wind_lull().unwrap_or_default();
 
             self.write_inner().stations_cached[index].wind_avg =
-                event.get_wind_avg().unwrap_or_default();
+                event.wind_avg().unwrap_or_default();
 
             self.write_inner().stations_cached[index].wind_gust =
-                event.get_wind_gust().unwrap_or_default();
+                event.wind_gust().unwrap_or_default();
 
             self.write_inner().stations_cached[index].wind_direction =
-                event.get_wind_direction().unwrap_or_default();
+                event.wind_direction().unwrap_or_default();
 
             self.write_inner().stations_cached[index].solar_radiation =
-                event.get_solar_radiation().unwrap_or_default();
+                event.solar_radiation().unwrap_or_default();
 
-            self.write_inner().stations_cached[index].precipitation_type =
-                event.get_precip_type().ok();
+            self.write_inner().stations_cached[index].precipitation_type = event.precip_type().ok();
 
             // cache event
             self.write_inner().stations_cached[index]
@@ -300,19 +300,20 @@ impl Tempest {
 
     /// Cache a DeviceStatusEvent into the station cache
     fn cache_station_device_status(&mut self, event: DeviceStatusEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
+        let index = self.get_station_index(event.serial_number());
 
         if let Some(index) = index {
             // general station info
-            self.write_inner().stations_cached[index].serial_number = event.get_serial_number();
+            self.write_inner().stations_cached[index].serial_number =
+                event.serial_number().to_string();
 
-            self.write_inner().stations_cached[index].hub_sn = event.get_hub_sn();
+            self.write_inner().stations_cached[index].hub_sn = event.hub_sn().to_string();
 
             self.write_inner().stations_cached[index].firmware_revision =
-                Some(event.get_firmware_revision());
+                Some(event.firmware_revision());
 
             self.write_inner().stations_cached[index].battery_voltage =
-                Some(event.get_battery_voltage());
+                Some(event.battery_voltage());
 
             // cache event
             self.write_inner().stations_cached[index]
@@ -345,7 +346,7 @@ impl Tempest {
 
     /// Get the vector index of a cached hub based on the provided hub serial number
     ///
-    /// If station is in the cache then Some(index) is returned, otherwise None if not present.
+    /// If the hub is in the cache then Some(index) is returned, otherwise None if not present.
     fn get_hub_index(&self, serial_number: &str) -> Option<usize> {
         for (index, hub) in self.read_inner().hubs_cached.iter().enumerate() {
             if hub.serial_number == serial_number {
@@ -356,9 +357,9 @@ impl Tempest {
         None
     }
 
-    /// Get the vector index of a cached station based on the provided hub serial number
+    /// Get the vector index of a cached station based on the provided station serial number
     ///
-    /// If station is in the cache then Some(index) is returned, otherwise None is not present.
+    /// If station is in the cache then Some(index) is returned, otherwise None if not present.
     fn get_station_index(&self, serial_number: &str) -> Option<usize> {
         for (index, station) in self.read_inner().stations_cached.iter().enumerate() {
             if station.serial_number == serial_number {
@@ -440,7 +441,7 @@ impl Tempest {
         Some(
             self.get_station_by_sn(serial_number)?
                 .wind_event?
-                .get_wind_speed_mps(),
+                .wind_speed_mps(),
         )
     }
 
@@ -463,7 +464,7 @@ impl Tempest {
     /// Retrieve the most recent illuminance (lux) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
-    pub fn get_lux(&self, serial_number: &str) -> Option<f32> {
+    pub fn get_illuminance(&self, serial_number: &str) -> Option<f32> {
         self.get_station_by_sn(serial_number)
             .map(|station| station.illuminance)?
     }
@@ -487,7 +488,7 @@ impl Tempest {
     /// Retrieve the most recent measurement of rain (mm) in the previous minute of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
-    pub fn get_rain_prev_min(&self, serial_number: &str) -> Option<f32> {
+    pub fn get_rain_amount_prev_min(&self, serial_number: &str) -> Option<f32> {
         self.get_station_by_sn(serial_number)
             .map(|station| station.rain_amount_prev_minute)?
     }
@@ -519,7 +520,7 @@ impl Tempest {
     /// Retrieve the most recent lightning strike count of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
-    pub fn get_lightning_count(&self, serial_number: &str) -> Option<f32> {
+    pub fn get_lightning_strike_count(&self, serial_number: &str) -> Option<f32> {
         self.get_station_by_sn(serial_number)
             .map(|station| station.lightning_strike_count)?
     }
@@ -531,7 +532,7 @@ impl Tempest {
         Some(
             self.get_station_by_sn(serial_number)?
                 .lightning_event?
-                .get_timestamp(),
+                .timestamp(),
         )
     }
 
@@ -542,7 +543,7 @@ impl Tempest {
         Some(
             self.get_station_by_sn(serial_number)?
                 .lightning_event?
-                .get_strike_distance(),
+                .strike_distance(),
         )
     }
 
@@ -553,7 +554,7 @@ impl Tempest {
         Some(
             self.get_station_by_sn(serial_number)?
                 .lightning_event?
-                .get_strike_energy(),
+                .strike_energy(),
         )
     }
 
@@ -569,7 +570,7 @@ impl Tempest {
 
     /// Listen to UDP packets sent from the WeatherFlow Tempest hub and cache data about hubs and stations reporting events
     ///
-    /// Returns a `Tempest` instance along with a Tokio receiver containining a weather event as an `EventType`
+    /// Returns a `Tempest` instance along with a Tokio receiver containing a weather event as an `EventType`
     ///
     /// The cache always updates, even if the receiver is not read. The receiver holds up to 256 unread events,
     /// and new events are dropped while it is full.
@@ -667,9 +668,7 @@ impl Tempest {
                                 }
 
                                 // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
+                                if is_wanted(&station_filter, event.serial_number()) {
                                     send_event(&tx, EventType::Observation(event), caching).await;
                                 }
                             }
@@ -687,9 +686,7 @@ impl Tempest {
                                 }
 
                                 // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
+                                if is_wanted(&station_filter, event.serial_number()) {
                                     send_event(&tx, EventType::Air(event), caching).await;
                                 }
                             }
@@ -707,9 +704,7 @@ impl Tempest {
                                 }
 
                                 // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
+                                if is_wanted(&station_filter, event.serial_number()) {
                                     send_event(&tx, EventType::Sky(event), caching).await;
                                 }
                             }
@@ -727,9 +722,7 @@ impl Tempest {
                                 }
 
                                 // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
+                                if is_wanted(&station_filter, event.serial_number()) {
                                     send_event(&tx, EventType::HubStatus(event), caching).await;
                                 }
                             }
@@ -747,9 +740,7 @@ impl Tempest {
                                 }
 
                                 // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
+                                if is_wanted(&station_filter, event.serial_number()) {
                                     send_event(&tx, EventType::RapidWind(event), caching).await;
                                 }
                             }
@@ -767,9 +758,7 @@ impl Tempest {
                                 }
 
                                 // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
+                                if is_wanted(&station_filter, event.serial_number()) {
                                     send_event(&tx, EventType::Rain(event), caching).await;
                                 }
                             }
@@ -787,9 +776,7 @@ impl Tempest {
                                 }
 
                                 // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
+                                if is_wanted(&station_filter, event.serial_number()) {
                                     send_event(&tx, EventType::Lightning(event), caching).await;
                                 }
                             }
@@ -807,9 +794,7 @@ impl Tempest {
                                 }
 
                                 // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
+                                if is_wanted(&station_filter, event.serial_number()) {
                                     send_event(&tx, EventType::DeviceStatus(event), caching).await;
                                 }
                             }
@@ -825,6 +810,13 @@ impl Tempest {
 
         (tempest_clone, rx)
     }
+}
+
+/// Check if an event passes the serial number filter. Without a filter, every event passes.
+fn is_wanted(filter: &Option<Vec<String>>, serial_number: &str) -> bool {
+    filter
+        .as_ref()
+        .is_none_or(|wanted| wanted.iter().any(|sn| sn == serial_number))
 }
 
 /// Send an event to the receiver
@@ -1052,7 +1044,7 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_lux("ST-00000512"), Some(9000.0));
+        assert_eq!(tempest.get_illuminance("ST-00000512"), Some(9000.0));
     }
 
     #[tokio::test]
@@ -1170,14 +1162,14 @@ mod test {
     }
 
     #[tokio::test]
-    async fn get_lux() {
+    async fn get_illuminance() {
         let (mock, tempest, mut receiver, port) = test_setup(true).await;
 
         let payload = get_station_observation_payload();
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_lux("ST-00000512"), Some(328.0));
+        assert_eq!(tempest.get_illuminance("ST-00000512"), Some(328.0));
     }
 
     #[tokio::test]
@@ -1203,14 +1195,14 @@ mod test {
     }
 
     #[tokio::test]
-    async fn get_rain_prev_min() {
+    async fn get_rain_amount_prev_min() {
         let (mock, tempest, mut receiver, port) = test_setup(true).await;
 
         let payload = get_station_observation_payload();
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_rain_prev_min("ST-00000512"), Some(0.0));
+        assert_eq!(tempest.get_rain_amount_prev_min("ST-00000512"), Some(0.0));
     }
 
     #[tokio::test]
@@ -1242,14 +1234,14 @@ mod test {
     }
 
     #[tokio::test]
-    async fn get_lightning_count() {
+    async fn get_lightning_strike_count() {
         let (mock, tempest, mut receiver, port) = test_setup(true).await;
 
         let payload = get_station_observation_payload();
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_lightning_count("ST-00000512"), Some(2.0));
+        assert_eq!(tempest.get_lightning_strike_count("ST-00000512"), Some(2.0));
     }
 
     #[tokio::test]
@@ -1338,7 +1330,7 @@ mod test {
             match event {
                 EventType::Observation(event) => {
                     let _ = event.to_string();
-                    if event.get_serial_number() == "ST-00000512" {
+                    if event.serial_number() == "ST-00000512" {
                         return;
                     }
                 }
@@ -1422,5 +1414,14 @@ mod test {
         })
         .await
         .expect("Cache stopped updating when the channel was full");
+    }
+
+    #[test]
+    fn filter_matches_serial_numbers() {
+        let filter = Some(vec!["ST-1".to_string(), "ST-2".to_string()]);
+
+        assert!(is_wanted(&None, "ST-3"));
+        assert!(is_wanted(&filter, "ST-2"));
+        assert!(!is_wanted(&filter, "ST-3"));
     }
 }

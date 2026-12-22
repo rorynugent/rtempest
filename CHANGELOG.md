@@ -9,6 +9,14 @@
 - Stop the listener and release the port when no code uses the data.
 - Update the cache even if the application does not read the receiver. With the cache on, the receiver holds a maximum of 256 unread events. When it is full, the listener discards new events.
 - **Breaking:** Observation timestamps are now `u64`. The `f32` timestamps had an error of up to 64 seconds.
+- **Breaking:** Remove the `get_` prefix from the event accessors. For example, `get_timestamp` is now `timestamp`. Text accessors now return `&str`.
+- **Breaking:** Use the same full name for each value:
+  - `ObservationEvent::get_rh` is now `relative_humidity`.
+  - `ObservationAirEvent::get_lightning_count` is now `lightning_strike_count`.
+  - `ObservationSkyEvent::get_rain_prev_min` is now `rain_amount_prev_min`.
+  - `Tempest::get_lux` is now `get_illuminance`.
+  - `Tempest::get_lightning_count` is now `get_lightning_strike_count`.
+  - `Tempest::get_rain_prev_min` is now `get_rain_amount_prev_min`.
 
 [Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
 

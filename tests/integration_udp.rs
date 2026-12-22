@@ -25,7 +25,7 @@ async fn udp() {
             EventType::Rain(event_data) => {
                 println!("{event_data}");
 
-                if event_data.get_timestamp() == 1493322445 {
+                if event_data.timestamp() == 1493322445 {
                     success[0] = true;
                     println!("rain");
                 }
@@ -38,7 +38,7 @@ async fn udp() {
             EventType::Lightning(event_data) => {
                 println!("{event_data}");
 
-                if event_data.get_strike_energy() == 3848 {
+                if event_data.strike_energy() == 3848 {
                     success[1] = true;
                     println!("lightning");
                 }
@@ -51,7 +51,7 @@ async fn udp() {
             EventType::RapidWind(event_data) => {
                 println!("{event_data}");
 
-                if event_data.get_wind_direction() == 128 {
+                if event_data.wind_direction() == 128 {
                     println!("wind");
                     success[2] = true;
                 }
@@ -64,7 +64,7 @@ async fn udp() {
             EventType::Air(event_data) => {
                 println!("{event_data}");
 
-                if event_data.get_hub_sn() == "HB-00000001" {
+                if event_data.hub_sn() == "HB-00000001" {
                     success[3] = true;
                     println!("air");
                 }
@@ -77,7 +77,7 @@ async fn udp() {
             EventType::Sky(event_data) => {
                 println!("{event_data}");
 
-                if event_data.get_hub_sn() == "HB-00000001" {
+                if event_data.hub_sn() == "HB-00000001" {
                     success[4] = true;
                     println!("sky");
                 }
@@ -90,7 +90,7 @@ async fn udp() {
             EventType::Observation(event_data) => {
                 println!("{event_data}");
 
-                if event_data.get_hub_sn() == "HB-00013030" {
+                if event_data.hub_sn() == "HB-00013030" {
                     success[5] = true;
                     println!("observation");
                 }
@@ -103,7 +103,7 @@ async fn udp() {
             EventType::DeviceStatus(event_data) => {
                 println!("{event_data}");
 
-                if event_data.get_rssi() == -17 {
+                if event_data.rssi() == -17 {
                     success[6] = true;
                     println!("device");
                 }
@@ -116,7 +116,7 @@ async fn udp() {
             EventType::HubStatus(event_data) => {
                 println!("{event_data}");
 
-                if event_data.get_uptime() == 1670133 {
+                if event_data.uptime() == 1670133 {
                     success[7] = true;
                     println!("hub");
                 }

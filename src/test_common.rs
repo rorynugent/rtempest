@@ -28,7 +28,7 @@ pub fn get_hub_payload() -> Vec<u8> {
           "radio_stats": [2, 1, 0, 3, 2839],
           "mqtt_stats": [1, 0]
     }))
-    .expect("Failured to convert JSON to vector")
+    .expect("Failed to convert JSON to vector")
 }
 
 pub fn get_device_payload() -> Vec<u8> {
@@ -60,7 +60,7 @@ pub fn get_station_observation_payload() -> Vec<u8> {
         ],
         "firmware_revision": 129
     }))
-    .expect("Failured to convert JSON to vector")
+    .expect("Failed to convert JSON to vector")
 }
 
 pub fn get_secondary_station_observation_payload() -> Vec<u8> {
@@ -74,7 +74,7 @@ pub fn get_secondary_station_observation_payload() -> Vec<u8> {
         ],
         "firmware_revision": 129
     }))
-    .expect("Failured to convert JSON to vector")
+    .expect("Failed to convert JSON to vector")
 }
 
 pub fn get_rain_payload() -> Vec<u8> {

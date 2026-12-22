@@ -81,7 +81,7 @@ impl fmt::Display for Hub {
     }
 }
 
-/// General cached hub information
+/// General cached station information
 #[derive(Debug, Clone)]
 pub struct Station {
     // general station info
@@ -116,30 +116,30 @@ pub struct Station {
 }
 
 impl From<ObservationEvent> for Station {
-    /// Retuns a `Station` created from an `ObservationEvent`
+    /// Returns a `Station` created from an `ObservationEvent`
     fn from(event: ObservationEvent) -> Self {
         Self {
             // general station info
-            hub_sn: event.get_hub_sn(),
-            firmware_revision: Some(event.get_firmware_revision()),
-            serial_number: event.get_serial_number(),
-            battery_voltage: event.get_battery_voltage().ok(),
+            hub_sn: event.hub_sn().to_string(),
+            firmware_revision: Some(event.firmware_revision()),
+            serial_number: event.serial_number().to_string(),
+            battery_voltage: event.battery_voltage().ok(),
             // common weather data
-            air_temperature: event.get_air_temperature().ok(),
-            station_pressure: event.get_station_pressure().ok(),
-            relative_humidity: event.get_rh().ok(),
-            lightning_strike_count: event.get_lightning_strike_count().ok(),
-            lightning_strike_avg_distance: event.get_lightning_avg_distance().ok(),
-            illuminance: event.get_illuminance().ok(),
-            uv: event.get_uv().ok(),
-            rain_amount_prev_minute: event.get_rain_amount_prev_min().ok(),
+            air_temperature: event.air_temperature().ok(),
+            station_pressure: event.station_pressure().ok(),
+            relative_humidity: event.relative_humidity().ok(),
+            lightning_strike_count: event.lightning_strike_count().ok(),
+            lightning_strike_avg_distance: event.lightning_avg_distance().ok(),
+            illuminance: event.illuminance().ok(),
+            uv: event.uv().ok(),
+            rain_amount_prev_minute: event.rain_amount_prev_min().ok(),
             prev_rain_timestamp: None,
-            wind_lull: event.get_wind_lull().ok(),
-            wind_avg: event.get_wind_avg().ok(),
-            wind_gust: event.get_wind_gust().ok(),
-            wind_direction: event.get_wind_direction().ok(),
-            solar_radiation: event.get_solar_radiation().ok(),
-            precipitation_type: event.get_precip_type().ok(),
+            wind_lull: event.wind_lull().ok(),
+            wind_avg: event.wind_avg().ok(),
+            wind_gust: event.wind_gust().ok(),
+            wind_direction: event.wind_direction().ok(),
+            solar_radiation: event.solar_radiation().ok(),
+            precipitation_type: event.precip_type().ok(),
             // events
             observation: Some(event),
             wind_event: None,
@@ -153,13 +153,13 @@ impl From<ObservationEvent> for Station {
 }
 
 impl From<RapidWindEvent> for Station {
-    /// Retuns a `Station` created from an `RapidWindEvent`
+    /// Returns a `Station` created from a `RapidWindEvent`
     fn from(event: RapidWindEvent) -> Self {
         Self {
             // general station info
-            hub_sn: event.get_hub_sn(),
+            hub_sn: event.hub_sn().to_string(),
             firmware_revision: None,
-            serial_number: event.get_serial_number(),
+            serial_number: event.serial_number().to_string(),
             battery_voltage: None,
             // common weather data
             air_temperature: None,
@@ -190,13 +190,13 @@ impl From<RapidWindEvent> for Station {
 }
 
 impl From<RainStartEvent> for Station {
-    /// Retuns a `Station` created from an `RainStartEvent`
+    /// Returns a `Station` created from a `RainStartEvent`
     fn from(event: RainStartEvent) -> Self {
         Self {
             // general station info
-            hub_sn: event.get_serial_number(),
+            hub_sn: event.serial_number().to_string(),
             firmware_revision: None,
-            serial_number: event.get_serial_number(),
+            serial_number: event.serial_number().to_string(),
             battery_voltage: None,
             // common weather data
             air_temperature: None,
@@ -207,7 +207,7 @@ impl From<RainStartEvent> for Station {
             illuminance: None,
             uv: None,
             rain_amount_prev_minute: None,
-            prev_rain_timestamp: Some(event.get_timestamp()),
+            prev_rain_timestamp: Some(event.timestamp()),
             wind_lull: None,
             wind_avg: None,
             wind_gust: None,
@@ -227,13 +227,13 @@ impl From<RainStartEvent> for Station {
 }
 
 impl From<LightningStrikeEvent> for Station {
-    /// Retuns a `Station` created from an `LightningStrikeEvent`
+    /// Returns a `Station` created from a `LightningStrikeEvent`
     fn from(event: LightningStrikeEvent) -> Self {
         Self {
             // general station info
-            hub_sn: event.get_hub_sn(),
+            hub_sn: event.hub_sn().to_string(),
             firmware_revision: None,
-            serial_number: event.get_serial_number(),
+            serial_number: event.serial_number().to_string(),
             battery_voltage: None,
             // common weather data
             air_temperature: None,
@@ -264,20 +264,20 @@ impl From<LightningStrikeEvent> for Station {
 }
 
 impl From<ObservationAirEvent> for Station {
-    /// Retuns a `Station` created from an `ObservationAirEvent`
+    /// Returns a `Station` created from an `ObservationAirEvent`
     fn from(event: ObservationAirEvent) -> Self {
         Self {
             // general station info
-            hub_sn: event.get_hub_sn(),
-            firmware_revision: Some(event.get_firmware_revision()),
-            serial_number: event.get_serial_number(),
-            battery_voltage: event.get_battery_voltage().ok(),
+            hub_sn: event.hub_sn().to_string(),
+            firmware_revision: Some(event.firmware_revision()),
+            serial_number: event.serial_number().to_string(),
+            battery_voltage: event.battery_voltage().ok(),
             // common weather data
-            air_temperature: event.get_air_temperature().ok(),
-            station_pressure: event.get_station_pressure().ok(),
-            relative_humidity: event.get_relative_humidity().ok(),
-            lightning_strike_count: event.get_lightning_count().ok(),
-            lightning_strike_avg_distance: event.get_lightning_avg_distance().ok(),
+            air_temperature: event.air_temperature().ok(),
+            station_pressure: event.station_pressure().ok(),
+            relative_humidity: event.relative_humidity().ok(),
+            lightning_strike_count: event.lightning_strike_count().ok(),
+            lightning_strike_avg_distance: event.lightning_avg_distance().ok(),
             illuminance: None,
             uv: None,
             rain_amount_prev_minute: None,
@@ -301,30 +301,30 @@ impl From<ObservationAirEvent> for Station {
 }
 
 impl From<ObservationSkyEvent> for Station {
-    /// Retuns a `Station` created from an `ObservationSkyEvent`
+    /// Returns a `Station` created from an `ObservationSkyEvent`
     fn from(event: ObservationSkyEvent) -> Self {
         Self {
             // general station info
-            hub_sn: event.get_hub_sn(),
-            firmware_revision: Some(event.get_firmware_revision()),
-            serial_number: event.get_serial_number(),
-            battery_voltage: event.get_battery_voltage().ok().unwrap_or_default(),
+            hub_sn: event.hub_sn().to_string(),
+            firmware_revision: Some(event.firmware_revision()),
+            serial_number: event.serial_number().to_string(),
+            battery_voltage: event.battery_voltage().ok().unwrap_or_default(),
             // common weather data
             air_temperature: None,
             station_pressure: None,
             relative_humidity: None,
             lightning_strike_count: None,
             lightning_strike_avg_distance: None,
-            illuminance: event.get_illuminance().unwrap_or_default(),
-            uv: event.get_uv().ok().unwrap_or_default(),
-            rain_amount_prev_minute: event.get_rain_prev_min().ok().unwrap_or_default(),
+            illuminance: event.illuminance().unwrap_or_default(),
+            uv: event.uv().ok().unwrap_or_default(),
+            rain_amount_prev_minute: event.rain_amount_prev_min().ok().unwrap_or_default(),
             prev_rain_timestamp: None,
-            wind_lull: event.get_wind_lull().ok().unwrap_or_default(),
-            wind_avg: event.get_wind_avg().ok().unwrap_or_default(),
-            wind_gust: event.get_wind_gust().ok().unwrap_or_default(),
-            wind_direction: event.get_wind_direction().ok().unwrap_or_default(),
-            solar_radiation: event.get_solar_radiation().ok().unwrap_or_default(),
-            precipitation_type: event.get_precip_type().ok(),
+            wind_lull: event.wind_lull().ok().unwrap_or_default(),
+            wind_avg: event.wind_avg().ok().unwrap_or_default(),
+            wind_gust: event.wind_gust().ok().unwrap_or_default(),
+            wind_direction: event.wind_direction().ok().unwrap_or_default(),
+            solar_radiation: event.solar_radiation().ok().unwrap_or_default(),
+            precipitation_type: event.precip_type().ok(),
             // events
             observation: None,
             wind_event: None,
@@ -338,14 +338,14 @@ impl From<ObservationSkyEvent> for Station {
 }
 
 impl From<DeviceStatusEvent> for Station {
-    /// Retuns a `Station` created from an `DeviceStatusEvent`
+    /// Returns a `Station` created from a `DeviceStatusEvent`
     fn from(event: DeviceStatusEvent) -> Self {
         Self {
             // general station info
-            hub_sn: event.get_hub_sn(),
-            firmware_revision: Some(event.get_firmware_revision()),
-            serial_number: event.get_serial_number(),
-            battery_voltage: Some(event.get_battery_voltage()),
+            hub_sn: event.hub_sn().to_string(),
+            firmware_revision: Some(event.firmware_revision()),
+            serial_number: event.serial_number().to_string(),
+            battery_voltage: Some(event.battery_voltage()),
             // common weather data
             air_temperature: None,
             station_pressure: None,
@@ -374,7 +374,7 @@ impl From<DeviceStatusEvent> for Station {
     }
 }
 
-/// Preciptation types
+/// Precipitation types
 #[derive(Debug, Clone, PartialEq)]
 pub enum PrecipitationType {
     None,
@@ -476,23 +476,23 @@ impl fmt::Display for RainStartEvent {
         write!(
             f,
             "RainStartEvent Data (Timestamp: {}, Serial Number: {}, Hub Serial Number: {})",
-            self.get_timestamp(),
-            self.get_serial_number(),
-            self.get_hub_sn(),
+            self.timestamp(),
+            self.serial_number(),
+            self.hub_sn(),
         )
     }
 }
 
 impl RainStartEvent {
-    pub fn get_serial_number(&self) -> String {
-        self.serial_number.clone()
+    pub fn serial_number(&self) -> &str {
+        &self.serial_number
     }
 
-    pub fn get_hub_sn(&self) -> String {
-        self.hub_sn.clone()
+    pub fn hub_sn(&self) -> &str {
+        &self.hub_sn
     }
 
-    pub fn get_timestamp(&self) -> u64 {
+    pub fn timestamp(&self) -> u64 {
         self.evt[0]
     }
 }
@@ -512,33 +512,33 @@ impl fmt::Display for LightningStrikeEvent {
         write!(
             f,
             "LightningStrikeEvent Data (Timestamp: {}, Serial Number: {}, Hub Serial Number: {}, Strike Distance: {} km, Energy: {})",
-            self.get_timestamp(),
-            self.get_serial_number(),
-            self.get_hub_sn(),
-            self.get_strike_distance(),
-            self.get_strike_energy()
+            self.timestamp(),
+            self.serial_number(),
+            self.hub_sn(),
+            self.strike_distance(),
+            self.strike_energy()
         )
     }
 }
 
 impl LightningStrikeEvent {
-    pub fn get_serial_number(&self) -> String {
-        self.serial_number.clone()
+    pub fn serial_number(&self) -> &str {
+        &self.serial_number
     }
 
-    pub fn get_hub_sn(&self) -> String {
-        self.hub_sn.clone()
+    pub fn hub_sn(&self) -> &str {
+        &self.hub_sn
     }
 
-    pub fn get_timestamp(&self) -> u64 {
+    pub fn timestamp(&self) -> u64 {
         self.evt[0]
     }
 
-    pub fn get_strike_distance(&self) -> u64 {
+    pub fn strike_distance(&self) -> u64 {
         self.evt[1]
     }
 
-    pub fn get_strike_energy(&self) -> u64 {
+    pub fn strike_energy(&self) -> u64 {
         self.evt[2]
     }
 }
@@ -558,32 +558,32 @@ impl fmt::Display for RapidWindEvent {
         write!(
             f,
             "RapidWindEvent Data (Timestamp: {}, Serial Number: {}, Hub Serial Number: {}, Wind Speed: {} m/s, Wind Direction: {}°)",
-            self.get_timestamp(),
-            self.get_serial_number(),
-            self.get_hub_sn(),
-            self.get_wind_speed_mps(),
-            self.get_wind_direction()
+            self.timestamp(),
+            self.serial_number(),
+            self.hub_sn(),
+            self.wind_speed_mps(),
+            self.wind_direction()
         )
     }
 }
 
 impl RapidWindEvent {
-    pub fn get_serial_number(&self) -> String {
-        self.serial_number.clone()
+    pub fn serial_number(&self) -> &str {
+        &self.serial_number
     }
-    pub fn get_hub_sn(&self) -> String {
-        self.hub_sn.clone()
+    pub fn hub_sn(&self) -> &str {
+        &self.hub_sn
     }
 
-    pub fn get_timestamp(&self) -> u64 {
+    pub fn timestamp(&self) -> u64 {
         self.ob[0] as u64
     }
 
-    pub fn get_wind_speed_mps(&self) -> f32 {
+    pub fn wind_speed_mps(&self) -> f32 {
         self.ob[1] as f32
     }
 
-    pub fn get_wind_direction(&self) -> u16 {
+    pub fn wind_direction(&self) -> u16 {
         self.ob[2] as u16
     }
 }
@@ -603,35 +603,35 @@ impl fmt::Display for ObservationAirEvent {
         write!(
             f,
             "ObservationAirEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Station Pressure: {}, Air Temperature: {}, Relative Humidity: {}%, Lightning Strike Count: {}, Lightning Strike Avg Distance: {} km, Battery Voltage: {}V, Report Interval: {})",
-            self.get_timestamp().unwrap_or(0),
-            self.get_serial_number(),
-            self.get_hub_sn(),
-            self.get_firmware_revision(),
-            self.get_station_pressure().unwrap_or(0.0),
-            self.get_air_temperature().unwrap_or(0.0),
-            self.get_relative_humidity().unwrap_or(0.0),
-            self.get_lightning_count().unwrap_or(0.0),
-            self.get_lightning_avg_distance().unwrap_or(0.0),
-            self.get_battery_voltage().unwrap_or(0.0),
-            self.get_report_interval().unwrap_or(0.0),
+            self.timestamp().unwrap_or(0),
+            self.serial_number(),
+            self.hub_sn(),
+            self.firmware_revision(),
+            self.station_pressure().unwrap_or(0.0),
+            self.air_temperature().unwrap_or(0.0),
+            self.relative_humidity().unwrap_or(0.0),
+            self.lightning_strike_count().unwrap_or(0.0),
+            self.lightning_avg_distance().unwrap_or(0.0),
+            self.battery_voltage().unwrap_or(0.0),
+            self.report_interval().unwrap_or(0.0),
         )
     }
 }
 
 impl ObservationAirEvent {
-    pub fn get_serial_number(&self) -> String {
-        self.serial_number.clone()
+    pub fn serial_number(&self) -> &str {
+        &self.serial_number
     }
 
-    pub fn get_hub_sn(&self) -> String {
-        self.hub_sn.clone()
+    pub fn hub_sn(&self) -> &str {
+        &self.hub_sn
     }
 
-    pub fn get_firmware_revision(&self) -> u16 {
+    pub fn firmware_revision(&self) -> u16 {
         self.firmware_revision
     }
 
-    pub fn get_timestamp(&self) -> Result<u64, EventError> {
+    pub fn timestamp(&self) -> Result<u64, EventError> {
         let data = value_at(&self.obs, 0).ok_or_else(|| {
             debug!(
                 "Unable to retrieve timestamp from {}",
@@ -643,7 +643,7 @@ impl ObservationAirEvent {
         Ok(data as u64)
     }
 
-    pub fn get_station_pressure(&self) -> Result<f32, EventError> {
+    pub fn station_pressure(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 1).ok_or_else(|| {
             debug!(
                 "Unable to retrieve station pressure from {}",
@@ -655,7 +655,7 @@ impl ObservationAirEvent {
         Ok(data as f32)
     }
 
-    pub fn get_air_temperature(&self) -> Result<f32, EventError> {
+    pub fn air_temperature(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 2).ok_or_else(|| {
             debug!(
                 "Unable to retrieve air temperature from {}",
@@ -667,7 +667,7 @@ impl ObservationAirEvent {
         Ok(data as f32)
     }
 
-    pub fn get_relative_humidity(&self) -> Result<f32, EventError> {
+    pub fn relative_humidity(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 3).ok_or_else(|| {
             debug!(
                 "Unable to retrieve relative humidity from {}",
@@ -679,7 +679,7 @@ impl ObservationAirEvent {
         Ok(data as f32)
     }
 
-    pub fn get_lightning_count(&self) -> Result<f32, EventError> {
+    pub fn lightning_strike_count(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 4).ok_or_else(|| {
             debug!(
                 "Unable to retrieve lightning strike count from {}",
@@ -691,7 +691,7 @@ impl ObservationAirEvent {
         Ok(data as f32)
     }
 
-    pub fn get_lightning_avg_distance(&self) -> Result<f32, EventError> {
+    pub fn lightning_avg_distance(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 5).ok_or_else(|| {
             debug!(
                 "Unable to retrieve lightning avg distance from {}",
@@ -703,7 +703,7 @@ impl ObservationAirEvent {
         Ok(data as f32)
     }
 
-    pub fn get_battery_voltage(&self) -> Result<f32, EventError> {
+    pub fn battery_voltage(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 6).ok_or_else(|| {
             debug!(
                 "Unable to retrieve battery voltage from {}",
@@ -715,7 +715,7 @@ impl ObservationAirEvent {
         Ok(data as f32)
     }
 
-    pub fn get_report_interval(&self) -> Result<f32, EventError> {
+    pub fn report_interval(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 7).ok_or_else(|| {
             debug!(
                 "Unable to retrieve report interval from {}",
@@ -743,28 +743,28 @@ impl fmt::Display for ObservationSkyEvent {
         write!(
             f,
             "ObservationSkyEvent Data (Timestamp: {:?}, Serial Number: {}, Hub Serial Number: {}, Firmware Revision: {})",
-            self.get_timestamp().unwrap_or_default(),
-            self.get_serial_number(),
-            self.get_hub_sn(),
-            self.get_firmware_revision(),
+            self.timestamp().unwrap_or_default(),
+            self.serial_number(),
+            self.hub_sn(),
+            self.firmware_revision(),
         )
     }
 }
 
 impl ObservationSkyEvent {
-    pub fn get_serial_number(&self) -> String {
-        self.serial_number.clone()
+    pub fn serial_number(&self) -> &str {
+        &self.serial_number
     }
 
-    pub fn get_hub_sn(&self) -> String {
-        self.hub_sn.clone()
+    pub fn hub_sn(&self) -> &str {
+        &self.hub_sn
     }
 
-    pub fn get_firmware_revision(&self) -> u16 {
+    pub fn firmware_revision(&self) -> u16 {
         self.firmware_revision
     }
 
-    pub fn get_timestamp(&self) -> Result<Option<u64>, EventError> {
+    pub fn timestamp(&self) -> Result<Option<u64>, EventError> {
         match value_at(&self.obs, 0) {
             Some(value) => Ok(value.map(|value| value as u64)),
             None => {
@@ -777,7 +777,7 @@ impl ObservationSkyEvent {
         }
     }
 
-    pub fn get_illuminance(&self) -> Result<Option<f32>, EventError> {
+    pub fn illuminance(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 1).ok_or_else(|| {
             debug!(
                 "Unable to retrieve illuminance from {}",
@@ -787,7 +787,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_uv(&self) -> Result<Option<f32>, EventError> {
+    pub fn uv(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 2).ok_or_else(|| {
             debug!(
                 "Unable to retrieve UV from {}",
@@ -797,7 +797,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_rain_prev_min(&self) -> Result<Option<f32>, EventError> {
+    pub fn rain_amount_prev_min(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 3).ok_or_else(|| {
             debug!(
                 "Unable to retrieve rain previous minute from {}",
@@ -807,7 +807,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_wind_lull(&self) -> Result<Option<f32>, EventError> {
+    pub fn wind_lull(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 4).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind lull from {}",
@@ -817,7 +817,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_wind_avg(&self) -> Result<Option<f32>, EventError> {
+    pub fn wind_avg(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 5).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind avg from {}",
@@ -827,7 +827,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_wind_gust(&self) -> Result<Option<f32>, EventError> {
+    pub fn wind_gust(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 6).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind gust from {}",
@@ -837,7 +837,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_wind_direction(&self) -> Result<Option<f32>, EventError> {
+    pub fn wind_direction(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 7).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind direction from {}",
@@ -847,7 +847,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_battery_voltage(&self) -> Result<Option<f32>, EventError> {
+    pub fn battery_voltage(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 8).ok_or_else(|| {
             debug!(
                 "Unable to retrieve battery voltage from {}",
@@ -857,7 +857,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_report_interval(&self) -> Result<Option<f32>, EventError> {
+    pub fn report_interval(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 9).ok_or_else(|| {
             debug!(
                 "Unable to retrieve report interval from {}",
@@ -867,7 +867,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_solar_radiation(&self) -> Result<Option<f32>, EventError> {
+    pub fn solar_radiation(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 10).ok_or_else(|| {
             debug!(
                 "Unable to retrieve solar radiation from {}",
@@ -877,7 +877,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_local_day_rain_accum(&self) -> Result<Option<f32>, EventError> {
+    pub fn local_day_rain_accum(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 11).ok_or_else(|| {
             debug!(
                 "Unable to retrieve local day rain accumulation from {}",
@@ -887,7 +887,7 @@ impl ObservationSkyEvent {
         })
     }
 
-    pub fn get_precip_type(&self) -> Result<PrecipitationType, EventError> {
+    pub fn precip_type(&self) -> Result<PrecipitationType, EventError> {
         match self
             .obs
             .first()
@@ -914,7 +914,7 @@ impl ObservationSkyEvent {
         }
     }
 
-    pub fn get_wind_sample_interval(&self) -> Result<Option<f32>, EventError> {
+    pub fn wind_sample_interval(&self) -> Result<Option<f32>, EventError> {
         match optional_f32_at(&self.obs, 13) {
             Some(value) => Ok(value),
             None => {
@@ -943,45 +943,45 @@ impl fmt::Display for ObservationEvent {
         write!(
             f,
             "ObservationEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Wind Lull: {} m/s, Wind Avg: {} m/s, Wind Gust: {} m/s, Wind Direction: {}°, Wind Sample Interval: {}s, Station Pressure: {} MB, Air Temperature: {}°C, Relative Humidity: {}%, Illuminance: {} lux, UV: {} Index, Solar Radiation: {} W/m^2, Rain Previous Minute: {} mm, Precipitation: {}, Lightning Strike Avg Distance: {} km, Lightning Strike Count: {}, Battery: {}V, Report Interval: {} min(s)",
-            self.get_timestamp().unwrap_or(0),
-            self.get_serial_number(),
-            self.get_hub_sn(),
-            self.get_firmware_revision(),
-            self.get_wind_lull().unwrap_or(0.0),
-            self.get_wind_avg().unwrap_or(0.0),
-            self.get_wind_gust().unwrap_or(0.0),
-            self.get_wind_direction().unwrap_or(0.0),
-            self.get_wind_sample_interval().unwrap_or(0.0),
-            self.get_station_pressure().unwrap_or(0.0),
-            self.get_air_temperature().unwrap_or(0.0),
-            self.get_rh().unwrap_or(0.0),
-            self.get_illuminance().unwrap_or(0.0),
-            self.get_uv().unwrap_or(0.0),
-            self.get_solar_radiation().unwrap_or(0.0),
-            self.get_rain_amount_prev_min().unwrap_or(0.0),
-            self.get_precip_type().unwrap_or(PrecipitationType::None),
-            self.get_lightning_avg_distance().unwrap_or(0.0),
-            self.get_lightning_strike_count().unwrap_or(0.0),
-            self.get_battery_voltage().unwrap_or(0.0),
-            self.get_report_interval().unwrap_or(0.0),
+            self.timestamp().unwrap_or(0),
+            self.serial_number(),
+            self.hub_sn(),
+            self.firmware_revision(),
+            self.wind_lull().unwrap_or(0.0),
+            self.wind_avg().unwrap_or(0.0),
+            self.wind_gust().unwrap_or(0.0),
+            self.wind_direction().unwrap_or(0.0),
+            self.wind_sample_interval().unwrap_or(0.0),
+            self.station_pressure().unwrap_or(0.0),
+            self.air_temperature().unwrap_or(0.0),
+            self.relative_humidity().unwrap_or(0.0),
+            self.illuminance().unwrap_or(0.0),
+            self.uv().unwrap_or(0.0),
+            self.solar_radiation().unwrap_or(0.0),
+            self.rain_amount_prev_min().unwrap_or(0.0),
+            self.precip_type().unwrap_or(PrecipitationType::None),
+            self.lightning_avg_distance().unwrap_or(0.0),
+            self.lightning_strike_count().unwrap_or(0.0),
+            self.battery_voltage().unwrap_or(0.0),
+            self.report_interval().unwrap_or(0.0),
         )
     }
 }
 
 impl ObservationEvent {
-    pub fn get_serial_number(&self) -> String {
-        self.serial_number.clone()
+    pub fn serial_number(&self) -> &str {
+        &self.serial_number
     }
 
-    pub fn get_hub_sn(&self) -> String {
-        self.hub_sn.clone()
+    pub fn hub_sn(&self) -> &str {
+        &self.hub_sn
     }
 
-    pub fn get_firmware_revision(&self) -> u16 {
+    pub fn firmware_revision(&self) -> u16 {
         self.firmware_revision
     }
 
-    pub fn get_timestamp(&self) -> Result<u64, EventError> {
+    pub fn timestamp(&self) -> Result<u64, EventError> {
         let data = value_at(&self.obs, 0).ok_or_else(|| {
             debug!(
                 "Unable to retrieve timestamp from {}",
@@ -993,7 +993,7 @@ impl ObservationEvent {
         Ok(data as u64)
     }
 
-    pub fn get_wind_lull(&self) -> Result<f32, EventError> {
+    pub fn wind_lull(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 1).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind lull from {}",
@@ -1005,7 +1005,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_wind_avg(&self) -> Result<f32, EventError> {
+    pub fn wind_avg(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 2).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind average from {}",
@@ -1017,7 +1017,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_wind_gust(&self) -> Result<f32, EventError> {
+    pub fn wind_gust(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 3).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind gust from {}",
@@ -1029,7 +1029,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_wind_direction(&self) -> Result<f32, EventError> {
+    pub fn wind_direction(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 4).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind direction from {}",
@@ -1041,7 +1041,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_wind_sample_interval(&self) -> Result<f32, EventError> {
+    pub fn wind_sample_interval(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 5).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind sample interval from {}",
@@ -1053,7 +1053,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_station_pressure(&self) -> Result<f32, EventError> {
+    pub fn station_pressure(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 6).ok_or_else(|| {
             debug!(
                 "Unable to retrieve station pressure from {}",
@@ -1065,7 +1065,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_air_temperature(&self) -> Result<f32, EventError> {
+    pub fn air_temperature(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 7).ok_or_else(|| {
             debug!(
                 "Unable to retrieve air temperature from {}",
@@ -1077,7 +1077,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_rh(&self) -> Result<f32, EventError> {
+    pub fn relative_humidity(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 8).ok_or_else(|| {
             debug!(
                 "Unable to retrieve R/H from {}",
@@ -1089,7 +1089,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_illuminance(&self) -> Result<f32, EventError> {
+    pub fn illuminance(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 9).ok_or_else(|| {
             debug!(
                 "Unable to retrieve illuminance from {}",
@@ -1101,7 +1101,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_uv(&self) -> Result<f32, EventError> {
+    pub fn uv(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 10).ok_or_else(|| {
             debug!(
                 "Unable to retrieve UV from {}",
@@ -1113,7 +1113,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_solar_radiation(&self) -> Result<f32, EventError> {
+    pub fn solar_radiation(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 11).ok_or_else(|| {
             debug!(
                 "Unable to retrieve solar radiation from {}",
@@ -1125,7 +1125,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_rain_amount_prev_min(&self) -> Result<f32, EventError> {
+    pub fn rain_amount_prev_min(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 12).ok_or_else(|| {
             debug!(
                 "Unable to retrieve previous minute's rain amount from {}",
@@ -1137,7 +1137,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_precip_type(&self) -> Result<PrecipitationType, EventError> {
+    pub fn precip_type(&self) -> Result<PrecipitationType, EventError> {
         let data = value_at(&self.obs, 13).ok_or_else(|| {
             debug!(
                 "Unable to retrieve precipitation type from {}",
@@ -1158,10 +1158,10 @@ impl ObservationEvent {
         }
     }
 
-    pub fn get_lightning_avg_distance(&self) -> Result<f32, EventError> {
+    pub fn lightning_avg_distance(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 14).ok_or_else(|| {
             debug!(
-                "Unable to retrieve average distance of lighting strike from {}",
+                "Unable to retrieve average distance of lightning strike from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
@@ -1170,7 +1170,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_lightning_strike_count(&self) -> Result<f32, EventError> {
+    pub fn lightning_strike_count(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 15).ok_or_else(|| {
             debug!(
                 "Unable to retrieve lightning strike count from {}",
@@ -1182,7 +1182,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_battery_voltage(&self) -> Result<f32, EventError> {
+    pub fn battery_voltage(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 16).ok_or_else(|| {
             debug!(
                 "Unable to retrieve battery voltage from {}",
@@ -1194,7 +1194,7 @@ impl ObservationEvent {
         Ok(data as f32)
     }
 
-    pub fn get_report_interval(&self) -> Result<f32, EventError> {
+    pub fn report_interval(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 17).ok_or_else(|| {
             debug!(
                 "Unable to retrieve report interval from {}",
@@ -1228,49 +1228,49 @@ impl fmt::Display for DeviceStatusEvent {
         write!(
             f,
             "DeviceStatusEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Uptime: {}, Battery Voltage: {}V, RSSI: {}, Hub RSSI: {}, Debug Enabled: {})",
-            self.get_timestamp(),
-            self.get_serial_number(),
-            self.get_hub_sn(),
-            self.get_firmware_revision(),
-            self.get_uptime(),
-            self.get_battery_voltage(),
-            self.get_rssi(),
-            self.get_hub_rssi(),
+            self.timestamp(),
+            self.serial_number(),
+            self.hub_sn(),
+            self.firmware_revision(),
+            self.uptime(),
+            self.battery_voltage(),
+            self.rssi(),
+            self.hub_rssi(),
             self.debugging_enabled()
         )
     }
 }
 
 impl DeviceStatusEvent {
-    pub fn get_serial_number(&self) -> String {
-        self.serial_number.clone()
+    pub fn serial_number(&self) -> &str {
+        &self.serial_number
     }
 
-    pub fn get_hub_sn(&self) -> String {
-        self.hub_sn.clone()
+    pub fn hub_sn(&self) -> &str {
+        &self.hub_sn
     }
 
-    pub fn get_timestamp(&self) -> u64 {
+    pub fn timestamp(&self) -> u64 {
         self.timestamp
     }
 
-    pub fn get_uptime(&self) -> u64 {
+    pub fn uptime(&self) -> u64 {
         self.uptime
     }
 
-    pub fn get_battery_voltage(&self) -> f32 {
+    pub fn battery_voltage(&self) -> f32 {
         self.voltage
     }
 
-    pub fn get_firmware_revision(&self) -> u16 {
+    pub fn firmware_revision(&self) -> u16 {
         self.firmware_revision
     }
 
-    pub fn get_rssi(&self) -> i16 {
+    pub fn rssi(&self) -> i16 {
         self.rssi
     }
 
-    pub fn get_hub_rssi(&self) -> i16 {
+    pub fn hub_rssi(&self) -> i16 {
         self.hub_rssi
     }
 
@@ -1300,56 +1300,56 @@ impl fmt::Display for HubStatusEvent {
         write!(
             f,
             "HubStatusEvent Data (Timestamp: {}, Serial Number: {}, Firmware Revision: {}, Uptime: {}, RSSI: {}, Reset Flags: \"{}\", Radio Status: {}, Radio Network ID: {})",
-            self.get_timestamp(),
-            self.get_serial_number(),
-            self.get_firmware_revision(),
-            self.get_uptime(),
-            self.get_rssi(),
-            self.get_reset_flags(),
-            self.get_radio_status(),
-            self.get_radio_network_id()
+            self.timestamp(),
+            self.serial_number(),
+            self.firmware_revision(),
+            self.uptime(),
+            self.rssi(),
+            self.reset_flags(),
+            self.radio_status(),
+            self.radio_network_id()
         )
     }
 }
 
 impl HubStatusEvent {
-    pub fn get_timestamp(&self) -> u64 {
+    pub fn timestamp(&self) -> u64 {
         self.timestamp
     }
 
-    pub fn get_serial_number(&self) -> String {
-        self.serial_number.clone()
+    pub fn serial_number(&self) -> &str {
+        &self.serial_number
     }
 
-    pub fn get_firmware_revision(&self) -> String {
-        self.firmware_revision.clone()
+    pub fn firmware_revision(&self) -> &str {
+        &self.firmware_revision
     }
 
-    pub fn get_uptime(&self) -> u64 {
+    pub fn uptime(&self) -> u64 {
         self.uptime
     }
 
-    pub fn get_rssi(&self) -> i16 {
+    pub fn rssi(&self) -> i16 {
         self.rssi
     }
 
-    pub fn get_reset_flags(&self) -> String {
-        self.reset_flags.clone()
+    pub fn reset_flags(&self) -> &str {
+        &self.reset_flags
     }
 
-    pub fn get_radio_version(&self) -> u16 {
+    pub fn radio_version(&self) -> u16 {
         self.radio_stats.first().copied().unwrap_or_default()
     }
 
-    pub fn get_radio_reboot_count(&self) -> u16 {
+    pub fn radio_reboot_count(&self) -> u16 {
         self.radio_stats.get(1).copied().unwrap_or_default()
     }
 
-    pub fn get_radio_i2c_error_count(&self) -> u16 {
+    pub fn radio_i2c_error_count(&self) -> u16 {
         self.radio_stats.get(2).copied().unwrap_or_default()
     }
 
-    pub fn get_radio_status(&self) -> RadioStatus {
+    pub fn radio_status(&self) -> RadioStatus {
         match self.radio_stats.get(3) {
             Some(0) => RadioStatus::RadioOff,
             Some(1) => RadioStatus::RadioOn,
@@ -1359,7 +1359,7 @@ impl HubStatusEvent {
         }
     }
 
-    pub fn get_radio_network_id(&self) -> u16 {
+    pub fn radio_network_id(&self) -> u16 {
         self.radio_stats.get(4).copied().unwrap_or_default()
     }
 }
@@ -1582,9 +1582,9 @@ mod test {
             evt: vec![1493322445],
         };
 
-        assert_eq!(rain.get_serial_number(), "SK-00008453");
-        assert_eq!(rain.get_hub_sn(), "HB-00000001");
-        assert_eq!(rain.get_timestamp(), 1493322445);
+        assert_eq!(rain.serial_number(), "SK-00008453");
+        assert_eq!(rain.hub_sn(), "HB-00000001");
+        assert_eq!(rain.timestamp(), 1493322445);
     }
 
     #[test]
@@ -1596,11 +1596,11 @@ mod test {
             evt: vec![1493322445, 27, 3848],
         };
 
-        assert_eq!(lightning.get_serial_number(), "AR-00004049");
-        assert_eq!(lightning.get_hub_sn(), "HB-00000001");
-        assert_eq!(lightning.get_timestamp(), 1493322445);
-        assert_eq!(lightning.get_strike_distance(), 27);
-        assert_eq!(lightning.get_strike_energy(), 3848);
+        assert_eq!(lightning.serial_number(), "AR-00004049");
+        assert_eq!(lightning.hub_sn(), "HB-00000001");
+        assert_eq!(lightning.timestamp(), 1493322445);
+        assert_eq!(lightning.strike_distance(), 27);
+        assert_eq!(lightning.strike_energy(), 3848);
     }
 
     #[test]
@@ -1612,11 +1612,11 @@ mod test {
             ob: vec![1493322445.0, 2.3, 128.0],
         };
 
-        assert_eq!(rapidwind.get_serial_number(), "SK-00008453");
-        assert_eq!(rapidwind.get_hub_sn(), "HB-00000001");
-        assert_eq!(rapidwind.get_timestamp(), 1493322445);
-        assert_eq!(rapidwind.get_wind_speed_mps(), 2.3);
-        assert_eq!(rapidwind.get_wind_direction(), 128);
+        assert_eq!(rapidwind.serial_number(), "SK-00008453");
+        assert_eq!(rapidwind.hub_sn(), "HB-00000001");
+        assert_eq!(rapidwind.timestamp(), 1493322445);
+        assert_eq!(rapidwind.wind_speed_mps(), 2.3);
+        assert_eq!(rapidwind.wind_direction(), 128);
     }
 
     #[test]
@@ -1629,17 +1629,17 @@ mod test {
             obs: vec![vec![1493164835.0, 835.0, 10.0, 45.0, 0.0, 0.0, 3.46, 1.0]],
         };
 
-        assert_eq!(air.get_serial_number(), "AR-00004049");
-        assert_eq!(air.get_hub_sn(), "HB-00000001");
-        assert_eq!(air.get_firmware_revision(), 17);
-        assert_eq!(air.get_timestamp(), Ok(1493164835));
-        assert_eq!(air.get_station_pressure(), Ok(835.0));
-        assert_eq!(air.get_air_temperature(), Ok(10.0));
-        assert_eq!(air.get_relative_humidity(), Ok(45.0));
-        assert_eq!(air.get_lightning_count(), Ok(0.0));
-        assert_eq!(air.get_lightning_avg_distance(), Ok(0.0));
-        assert_eq!(air.get_battery_voltage(), Ok(3.46));
-        assert_eq!(air.get_report_interval(), Ok(1.0));
+        assert_eq!(air.serial_number(), "AR-00004049");
+        assert_eq!(air.hub_sn(), "HB-00000001");
+        assert_eq!(air.firmware_revision(), 17);
+        assert_eq!(air.timestamp(), Ok(1493164835));
+        assert_eq!(air.station_pressure(), Ok(835.0));
+        assert_eq!(air.air_temperature(), Ok(10.0));
+        assert_eq!(air.relative_humidity(), Ok(45.0));
+        assert_eq!(air.lightning_strike_count(), Ok(0.0));
+        assert_eq!(air.lightning_avg_distance(), Ok(0.0));
+        assert_eq!(air.battery_voltage(), Ok(3.46));
+        assert_eq!(air.report_interval(), Ok(1.0));
     }
 
     #[test]
@@ -1667,23 +1667,23 @@ mod test {
             ]],
         };
 
-        assert_eq!(sky.get_serial_number(), "SK-00008453");
-        assert_eq!(sky.get_hub_sn(), "HB-00000001");
-        assert_eq!(sky.get_firmware_revision(), 29);
-        assert_eq!(sky.get_timestamp(), Ok(Some(1493321340)));
-        assert_eq!(sky.get_illuminance(), Ok(Some(9000.0)));
-        assert_eq!(sky.get_uv(), Ok(Some(10.0)));
-        assert_eq!(sky.get_rain_prev_min(), Ok(Some(0.0)));
-        assert_eq!(sky.get_wind_lull(), Ok(Some(2.6)));
-        assert_eq!(sky.get_wind_avg(), Ok(Some(4.6)));
-        assert_eq!(sky.get_wind_gust(), Ok(Some(7.4)));
-        assert_eq!(sky.get_wind_direction(), Ok(Some(187.0)));
-        assert_eq!(sky.get_battery_voltage(), Ok(Some(3.12)));
-        assert_eq!(sky.get_report_interval(), Ok(Some(1.0)));
-        assert_eq!(sky.get_solar_radiation(), Ok(Some(130.0)));
-        assert_eq!(sky.get_local_day_rain_accum(), Ok(Some(0.0)));
-        assert_eq!(sky.get_precip_type(), Ok(PrecipitationType::None));
-        assert_eq!(sky.get_wind_sample_interval(), Ok(Some(3.0)));
+        assert_eq!(sky.serial_number(), "SK-00008453");
+        assert_eq!(sky.hub_sn(), "HB-00000001");
+        assert_eq!(sky.firmware_revision(), 29);
+        assert_eq!(sky.timestamp(), Ok(Some(1493321340)));
+        assert_eq!(sky.illuminance(), Ok(Some(9000.0)));
+        assert_eq!(sky.uv(), Ok(Some(10.0)));
+        assert_eq!(sky.rain_amount_prev_min(), Ok(Some(0.0)));
+        assert_eq!(sky.wind_lull(), Ok(Some(2.6)));
+        assert_eq!(sky.wind_avg(), Ok(Some(4.6)));
+        assert_eq!(sky.wind_gust(), Ok(Some(7.4)));
+        assert_eq!(sky.wind_direction(), Ok(Some(187.0)));
+        assert_eq!(sky.battery_voltage(), Ok(Some(3.12)));
+        assert_eq!(sky.report_interval(), Ok(Some(1.0)));
+        assert_eq!(sky.solar_radiation(), Ok(Some(130.0)));
+        assert_eq!(sky.local_day_rain_accum(), Ok(Some(0.0)));
+        assert_eq!(sky.precip_type(), Ok(PrecipitationType::None));
+        assert_eq!(sky.wind_sample_interval(), Ok(Some(3.0)));
     }
 
     #[test]
@@ -1715,27 +1715,27 @@ mod test {
             ]],
         };
 
-        assert_eq!(observation.get_serial_number(), "ST-00000512");
-        assert_eq!(observation.get_hub_sn(), "HB-00013030");
-        assert_eq!(observation.get_firmware_revision(), 129);
-        assert_eq!(observation.get_timestamp(), Ok(1588948614));
-        assert_eq!(observation.get_wind_lull(), Ok(0.18));
-        assert_eq!(observation.get_wind_avg(), Ok(0.22));
-        assert_eq!(observation.get_wind_gust(), Ok(0.27));
-        assert_eq!(observation.get_wind_direction(), Ok(144.0));
-        assert_eq!(observation.get_wind_sample_interval(), Ok(6.0));
-        assert_eq!(observation.get_station_pressure(), Ok(1017.57));
-        assert_eq!(observation.get_air_temperature(), Ok(22.37));
-        assert_eq!(observation.get_rh(), Ok(50.26));
-        assert_eq!(observation.get_illuminance(), Ok(328.0));
-        assert_eq!(observation.get_uv(), Ok(0.03));
-        assert_eq!(observation.get_solar_radiation(), Ok(3.0));
-        assert_eq!(observation.get_rain_amount_prev_min(), Ok(0.000000));
-        assert_eq!(observation.get_precip_type(), Ok(PrecipitationType::None));
-        assert_eq!(observation.get_lightning_avg_distance(), Ok(0.0));
-        assert_eq!(observation.get_lightning_strike_count(), Ok(0.0));
-        assert_eq!(observation.get_battery_voltage(), Ok(2.410));
-        assert_eq!(observation.get_report_interval(), Ok(1.0));
+        assert_eq!(observation.serial_number(), "ST-00000512");
+        assert_eq!(observation.hub_sn(), "HB-00013030");
+        assert_eq!(observation.firmware_revision(), 129);
+        assert_eq!(observation.timestamp(), Ok(1588948614));
+        assert_eq!(observation.wind_lull(), Ok(0.18));
+        assert_eq!(observation.wind_avg(), Ok(0.22));
+        assert_eq!(observation.wind_gust(), Ok(0.27));
+        assert_eq!(observation.wind_direction(), Ok(144.0));
+        assert_eq!(observation.wind_sample_interval(), Ok(6.0));
+        assert_eq!(observation.station_pressure(), Ok(1017.57));
+        assert_eq!(observation.air_temperature(), Ok(22.37));
+        assert_eq!(observation.relative_humidity(), Ok(50.26));
+        assert_eq!(observation.illuminance(), Ok(328.0));
+        assert_eq!(observation.uv(), Ok(0.03));
+        assert_eq!(observation.solar_radiation(), Ok(3.0));
+        assert_eq!(observation.rain_amount_prev_min(), Ok(0.000000));
+        assert_eq!(observation.precip_type(), Ok(PrecipitationType::None));
+        assert_eq!(observation.lightning_avg_distance(), Ok(0.0));
+        assert_eq!(observation.lightning_strike_count(), Ok(0.0));
+        assert_eq!(observation.battery_voltage(), Ok(2.410));
+        assert_eq!(observation.report_interval(), Ok(1.0));
     }
 
     #[test]
@@ -1754,14 +1754,14 @@ mod test {
             debug: 0,
         };
 
-        assert_eq!(device.get_serial_number(), "AR-00004049");
-        assert_eq!(device.get_hub_sn(), "HB-00000001");
-        assert_eq!(device.get_timestamp(), 1510855923);
-        assert_eq!(device.get_uptime(), 2189);
-        assert_eq!(device.get_battery_voltage(), 3.50);
-        assert_eq!(device.get_firmware_revision(), 17);
-        assert_eq!(device.get_rssi(), -17);
-        assert_eq!(device.get_hub_rssi(), -87);
+        assert_eq!(device.serial_number(), "AR-00004049");
+        assert_eq!(device.hub_sn(), "HB-00000001");
+        assert_eq!(device.timestamp(), 1510855923);
+        assert_eq!(device.uptime(), 2189);
+        assert_eq!(device.battery_voltage(), 3.50);
+        assert_eq!(device.firmware_revision(), 17);
+        assert_eq!(device.rssi(), -17);
+        assert_eq!(device.hub_rssi(), -87);
         assert!(!device.debugging_enabled());
     }
 
@@ -1781,16 +1781,16 @@ mod test {
             mqtt_stats: vec![1, 0],
         };
 
-        assert_eq!(hub_status.get_serial_number(), "HB-00000001");
-        assert_eq!(hub_status.get_firmware_revision(), "35");
-        assert_eq!(hub_status.get_uptime(), 1670133);
-        assert_eq!(hub_status.get_rssi(), -62);
-        assert_eq!(hub_status.get_timestamp(), 1495724691);
-        assert_eq!(hub_status.get_reset_flags(), "BOR,PIN,POR");
-        assert_eq!(hub_status.get_radio_version(), 2);
-        assert_eq!(hub_status.get_radio_reboot_count(), 1);
-        assert_eq!(hub_status.get_radio_status(), RadioStatus::RadioActive);
-        assert_eq!(hub_status.get_radio_network_id(), 2839);
+        assert_eq!(hub_status.serial_number(), "HB-00000001");
+        assert_eq!(hub_status.firmware_revision(), "35");
+        assert_eq!(hub_status.uptime(), 1670133);
+        assert_eq!(hub_status.rssi(), -62);
+        assert_eq!(hub_status.timestamp(), 1495724691);
+        assert_eq!(hub_status.reset_flags(), "BOR,PIN,POR");
+        assert_eq!(hub_status.radio_version(), 2);
+        assert_eq!(hub_status.radio_reboot_count(), 1);
+        assert_eq!(hub_status.radio_status(), RadioStatus::RadioActive);
+        assert_eq!(hub_status.radio_network_id(), 2839);
     }
 
     #[test]
@@ -1805,24 +1805,24 @@ mod test {
                 obs: obs.clone(),
                 firmware_revision: 129,
             };
-            assert_eq!(st.get_timestamp(), Err(EventError::ParseError));
-            assert_eq!(st.get_wind_lull(), ERR);
-            assert_eq!(st.get_wind_avg(), ERR);
-            assert_eq!(st.get_wind_gust(), ERR);
-            assert_eq!(st.get_wind_direction(), ERR);
-            assert_eq!(st.get_wind_sample_interval(), ERR);
-            assert_eq!(st.get_station_pressure(), ERR);
-            assert_eq!(st.get_air_temperature(), ERR);
-            assert_eq!(st.get_rh(), ERR);
-            assert_eq!(st.get_illuminance(), ERR);
-            assert_eq!(st.get_uv(), ERR);
-            assert_eq!(st.get_solar_radiation(), ERR);
-            assert_eq!(st.get_rain_amount_prev_min(), ERR);
-            assert_eq!(st.get_precip_type(), Err(EventError::ParseError));
-            assert_eq!(st.get_lightning_avg_distance(), ERR);
-            assert_eq!(st.get_lightning_strike_count(), ERR);
-            assert_eq!(st.get_battery_voltage(), ERR);
-            assert_eq!(st.get_report_interval(), ERR);
+            assert_eq!(st.timestamp(), Err(EventError::ParseError));
+            assert_eq!(st.wind_lull(), ERR);
+            assert_eq!(st.wind_avg(), ERR);
+            assert_eq!(st.wind_gust(), ERR);
+            assert_eq!(st.wind_direction(), ERR);
+            assert_eq!(st.wind_sample_interval(), ERR);
+            assert_eq!(st.station_pressure(), ERR);
+            assert_eq!(st.air_temperature(), ERR);
+            assert_eq!(st.relative_humidity(), ERR);
+            assert_eq!(st.illuminance(), ERR);
+            assert_eq!(st.uv(), ERR);
+            assert_eq!(st.solar_radiation(), ERR);
+            assert_eq!(st.rain_amount_prev_min(), ERR);
+            assert_eq!(st.precip_type(), Err(EventError::ParseError));
+            assert_eq!(st.lightning_avg_distance(), ERR);
+            assert_eq!(st.lightning_strike_count(), ERR);
+            assert_eq!(st.battery_voltage(), ERR);
+            assert_eq!(st.report_interval(), ERR);
 
             let air = ObservationAirEvent {
                 serial_number: "AR-00004049".to_string(),
@@ -1831,14 +1831,14 @@ mod test {
                 obs,
                 firmware_revision: 17,
             };
-            assert_eq!(air.get_timestamp(), Err(EventError::ParseError));
-            assert_eq!(air.get_station_pressure(), ERR);
-            assert_eq!(air.get_air_temperature(), ERR);
-            assert_eq!(air.get_relative_humidity(), ERR);
-            assert_eq!(air.get_lightning_count(), ERR);
-            assert_eq!(air.get_lightning_avg_distance(), ERR);
-            assert_eq!(air.get_battery_voltage(), ERR);
-            assert_eq!(air.get_report_interval(), ERR);
+            assert_eq!(air.timestamp(), Err(EventError::ParseError));
+            assert_eq!(air.station_pressure(), ERR);
+            assert_eq!(air.air_temperature(), ERR);
+            assert_eq!(air.relative_humidity(), ERR);
+            assert_eq!(air.lightning_strike_count(), ERR);
+            assert_eq!(air.lightning_avg_distance(), ERR);
+            assert_eq!(air.battery_voltage(), ERR);
+            assert_eq!(air.report_interval(), ERR);
         }
 
         let sky = ObservationSkyEvent {
@@ -1848,8 +1848,8 @@ mod test {
             obs: vec![vec![]],
             firmware_revision: 29,
         };
-        assert_eq!(sky.get_timestamp(), Err(EventError::ParseError));
-        assert_eq!(sky.get_wind_sample_interval(), Err(EventError::ParseError));
+        assert_eq!(sky.timestamp(), Err(EventError::ParseError));
+        assert_eq!(sky.wind_sample_interval(), Err(EventError::ParseError));
     }
 
     #[test]
@@ -1868,10 +1868,10 @@ mod test {
             mqtt_stats: vec![],
         };
 
-        assert_eq!(hub_status.get_radio_version(), 0);
-        assert_eq!(hub_status.get_radio_reboot_count(), 0);
-        assert_eq!(hub_status.get_radio_i2c_error_count(), 0);
-        assert_eq!(hub_status.get_radio_status(), RadioStatus::Unknown);
-        assert_eq!(hub_status.get_radio_network_id(), 0);
+        assert_eq!(hub_status.radio_version(), 0);
+        assert_eq!(hub_status.radio_reboot_count(), 0);
+        assert_eq!(hub_status.radio_i2c_error_count(), 0);
+        assert_eq!(hub_status.radio_status(), RadioStatus::Unknown);
+        assert_eq!(hub_status.radio_network_id(), 0);
     }
 }
