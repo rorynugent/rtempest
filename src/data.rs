@@ -1,5 +1,6 @@
 //! Data structures for managing WeatherFlow Tempest weather data
 
+use log::debug;
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use std::fmt;
 
@@ -627,7 +628,7 @@ impl ObservationAirEvent {
 
     pub fn get_timestamp(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 0).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve timestamp from {}",
                 std::any::type_name::<Self>()
             );
@@ -639,7 +640,7 @@ impl ObservationAirEvent {
 
     pub fn get_station_pressure(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 1).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve station pressure from {}",
                 std::any::type_name::<Self>()
             );
@@ -651,7 +652,7 @@ impl ObservationAirEvent {
 
     pub fn get_air_temperature(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 2).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve air temperature from {}",
                 std::any::type_name::<Self>()
             );
@@ -663,7 +664,7 @@ impl ObservationAirEvent {
 
     pub fn get_relative_humidity(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 3).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve relative humidity from {}",
                 std::any::type_name::<Self>()
             );
@@ -675,7 +676,7 @@ impl ObservationAirEvent {
 
     pub fn get_lightning_count(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 4).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve lightning strike count from {}",
                 std::any::type_name::<Self>()
             );
@@ -687,7 +688,7 @@ impl ObservationAirEvent {
 
     pub fn get_lightning_avg_distance(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 5).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve lightning avg distance from {}",
                 std::any::type_name::<Self>()
             );
@@ -699,7 +700,7 @@ impl ObservationAirEvent {
 
     pub fn get_battery_voltage(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 6).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve battery voltage from {}",
                 std::any::type_name::<Self>()
             );
@@ -711,7 +712,7 @@ impl ObservationAirEvent {
 
     pub fn get_report_interval(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 7).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve report interval from {}",
                 std::any::type_name::<Self>()
             );
@@ -762,7 +763,7 @@ impl ObservationSkyEvent {
         match value_at(&self.obs, 0) {
             Some(value) => Ok(value),
             None => {
-                eprintln!(
+                debug!(
                     "Unable to retrieve timestamp from {}",
                     std::any::type_name::<Self>()
                 );
@@ -772,101 +773,128 @@ impl ObservationSkyEvent {
     }
 
     pub fn get_illuminance(&self) -> Result<Option<f32>, EventError> {
-        self.obs.first().and_then(|vec| vec.get(1).copied()).ok_or({
-            eprintln!(
-                "Unable to retrieve illuminance from {}",
-                std::any::type_name::<Self>()
-            );
-            EventError::ParseError
-        })
+        self.obs
+            .first()
+            .and_then(|vec| vec.get(1).copied())
+            .ok_or_else(|| {
+                debug!(
+                    "Unable to retrieve illuminance from {}",
+                    std::any::type_name::<Self>()
+                );
+                EventError::ParseError
+            })
     }
 
     pub fn get_uv(&self) -> Result<Option<f32>, EventError> {
-        self.obs.first().and_then(|vec| vec.get(2).copied()).ok_or({
-            eprintln!(
-                "Unable to retrieve UV from {}",
-                std::any::type_name::<Self>()
-            );
-            EventError::ParseError
-        })
+        self.obs
+            .first()
+            .and_then(|vec| vec.get(2).copied())
+            .ok_or_else(|| {
+                debug!(
+                    "Unable to retrieve UV from {}",
+                    std::any::type_name::<Self>()
+                );
+                EventError::ParseError
+            })
     }
 
     pub fn get_rain_prev_min(&self) -> Result<Option<f32>, EventError> {
-        self.obs.first().and_then(|vec| vec.get(3).copied()).ok_or({
-            eprintln!(
-                "Unable to retrieve rain previous minute from {}",
-                std::any::type_name::<Self>()
-            );
-            EventError::ParseError
-        })
+        self.obs
+            .first()
+            .and_then(|vec| vec.get(3).copied())
+            .ok_or_else(|| {
+                debug!(
+                    "Unable to retrieve rain previous minute from {}",
+                    std::any::type_name::<Self>()
+                );
+                EventError::ParseError
+            })
     }
 
     pub fn get_wind_lull(&self) -> Result<Option<f32>, EventError> {
-        self.obs.first().and_then(|vec| vec.get(4).copied()).ok_or({
-            eprintln!(
-                "Unable to retrieve wind lull from {}",
-                std::any::type_name::<Self>()
-            );
-            EventError::ParseError
-        })
+        self.obs
+            .first()
+            .and_then(|vec| vec.get(4).copied())
+            .ok_or_else(|| {
+                debug!(
+                    "Unable to retrieve wind lull from {}",
+                    std::any::type_name::<Self>()
+                );
+                EventError::ParseError
+            })
     }
 
     pub fn get_wind_avg(&self) -> Result<Option<f32>, EventError> {
-        self.obs.first().and_then(|vec| vec.get(5).copied()).ok_or({
-            eprintln!(
-                "Unable to retrieve wind avg from {}",
-                std::any::type_name::<Self>()
-            );
-            EventError::ParseError
-        })
+        self.obs
+            .first()
+            .and_then(|vec| vec.get(5).copied())
+            .ok_or_else(|| {
+                debug!(
+                    "Unable to retrieve wind avg from {}",
+                    std::any::type_name::<Self>()
+                );
+                EventError::ParseError
+            })
     }
 
     pub fn get_wind_gust(&self) -> Result<Option<f32>, EventError> {
-        self.obs.first().and_then(|vec| vec.get(6).copied()).ok_or({
-            eprintln!(
-                "Unable to retrieve wind gust from {}",
-                std::any::type_name::<Self>()
-            );
-            EventError::ParseError
-        })
+        self.obs
+            .first()
+            .and_then(|vec| vec.get(6).copied())
+            .ok_or_else(|| {
+                debug!(
+                    "Unable to retrieve wind gust from {}",
+                    std::any::type_name::<Self>()
+                );
+                EventError::ParseError
+            })
     }
 
     pub fn get_wind_direction(&self) -> Result<Option<f32>, EventError> {
-        self.obs.first().and_then(|vec| vec.get(7).copied()).ok_or({
-            eprintln!(
-                "Unable to retrieve wind direction from {}",
-                std::any::type_name::<Self>()
-            );
-            EventError::ParseError
-        })
+        self.obs
+            .first()
+            .and_then(|vec| vec.get(7).copied())
+            .ok_or_else(|| {
+                debug!(
+                    "Unable to retrieve wind direction from {}",
+                    std::any::type_name::<Self>()
+                );
+                EventError::ParseError
+            })
     }
 
     pub fn get_battery_voltage(&self) -> Result<Option<f32>, EventError> {
-        self.obs.first().and_then(|vec| vec.get(8).copied()).ok_or({
-            eprintln!(
-                "Unable to retrieve battery voltage from {}",
-                std::any::type_name::<Self>()
-            );
-            EventError::ParseError
-        })
+        self.obs
+            .first()
+            .and_then(|vec| vec.get(8).copied())
+            .ok_or_else(|| {
+                debug!(
+                    "Unable to retrieve battery voltage from {}",
+                    std::any::type_name::<Self>()
+                );
+                EventError::ParseError
+            })
     }
 
     pub fn get_report_interval(&self) -> Result<Option<f32>, EventError> {
-        self.obs.first().and_then(|vec| vec.get(9).copied()).ok_or({
-            eprintln!(
-                "Unable to retrieve report interval from {}",
-                std::any::type_name::<Self>()
-            );
-            EventError::ParseError
-        })
+        self.obs
+            .first()
+            .and_then(|vec| vec.get(9).copied())
+            .ok_or_else(|| {
+                debug!(
+                    "Unable to retrieve report interval from {}",
+                    std::any::type_name::<Self>()
+                );
+                EventError::ParseError
+            })
     }
 
     pub fn get_solar_radiation(&self) -> Result<Option<f32>, EventError> {
         self.obs
             .first()
             .and_then(|vec| vec.get(10).copied())
-            .ok_or({
-                eprintln!(
+            .ok_or_else(|| {
+                debug!(
                     "Unable to retrieve solar radiation from {}",
                     std::any::type_name::<Self>()
                 );
@@ -878,8 +906,8 @@ impl ObservationSkyEvent {
         self.obs
             .first()
             .and_then(|vec| vec.get(11).copied())
-            .ok_or({
-                eprintln!(
+            .ok_or_else(|| {
+                debug!(
                     "Unable to retrieve local day rain accumulation from {}",
                     std::any::type_name::<Self>()
                 );
@@ -900,12 +928,12 @@ impl ObservationSkyEvent {
                 2 => Ok(PrecipitationType::Hail),
                 3 => Ok(PrecipitationType::RainHail),
                 _ => {
-                    eprintln!("Unknown precipitation type");
+                    debug!("Unknown precipitation type");
                     Err(EventError::UnexpectedValue)
                 }
             },
             None => {
-                eprintln!(
+                debug!(
                     "Unable to retrieve precipitation type from {}",
                     std::any::type_name::<Self>()
                 );
@@ -918,7 +946,7 @@ impl ObservationSkyEvent {
         match value_at(&self.obs, 13) {
             Some(value) => Ok(value),
             None => {
-                eprintln!(
+                debug!(
                     "Unable to retrieve wind sample interval from {}",
                     std::any::type_name::<Self>()
                 );
@@ -983,7 +1011,7 @@ impl ObservationEvent {
 
     pub fn get_timestamp(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 0).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve timestamp from {}",
                 std::any::type_name::<Self>()
             );
@@ -995,7 +1023,7 @@ impl ObservationEvent {
 
     pub fn get_wind_lull(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 1).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve wind lull from {}",
                 std::any::type_name::<Self>()
             );
@@ -1007,7 +1035,7 @@ impl ObservationEvent {
 
     pub fn get_wind_avg(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 2).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve wind average from {}",
                 std::any::type_name::<Self>()
             );
@@ -1019,7 +1047,7 @@ impl ObservationEvent {
 
     pub fn get_wind_gust(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 3).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve wind gust from {}",
                 std::any::type_name::<Self>()
             );
@@ -1031,7 +1059,7 @@ impl ObservationEvent {
 
     pub fn get_wind_direction(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 4).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve wind direction from {}",
                 std::any::type_name::<Self>()
             );
@@ -1043,7 +1071,7 @@ impl ObservationEvent {
 
     pub fn get_wind_sample_interval(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 5).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve wind sample interval from {}",
                 std::any::type_name::<Self>()
             );
@@ -1055,7 +1083,7 @@ impl ObservationEvent {
 
     pub fn get_station_pressure(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 6).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve station pressure from {}",
                 std::any::type_name::<Self>()
             );
@@ -1067,7 +1095,7 @@ impl ObservationEvent {
 
     pub fn get_air_temperature(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 7).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve air temperature from {}",
                 std::any::type_name::<Self>()
             );
@@ -1079,7 +1107,7 @@ impl ObservationEvent {
 
     pub fn get_rh(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 8).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve R/H from {}",
                 std::any::type_name::<Self>()
             );
@@ -1091,7 +1119,7 @@ impl ObservationEvent {
 
     pub fn get_illuminance(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 9).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve illuminance from {}",
                 std::any::type_name::<Self>()
             );
@@ -1103,7 +1131,7 @@ impl ObservationEvent {
 
     pub fn get_uv(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 10).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve UV from {}",
                 std::any::type_name::<Self>()
             );
@@ -1115,7 +1143,7 @@ impl ObservationEvent {
 
     pub fn get_solar_radiation(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 11).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve solar radiation from {}",
                 std::any::type_name::<Self>()
             );
@@ -1127,7 +1155,7 @@ impl ObservationEvent {
 
     pub fn get_rain_amount_prev_min(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 12).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve previous minute's rain amount from {}",
                 std::any::type_name::<Self>()
             );
@@ -1139,7 +1167,7 @@ impl ObservationEvent {
 
     pub fn get_precip_type(&self) -> Result<PrecipitationType, EventError> {
         let data = value_at(&self.obs, 13).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve precipitation type from {}",
                 std::any::type_name::<Self>()
             );
@@ -1152,7 +1180,7 @@ impl ObservationEvent {
             2 => Ok(PrecipitationType::Hail),
             3 => Ok(PrecipitationType::RainHail),
             _ => {
-                eprintln!("Unknown precipitation type");
+                debug!("Unknown precipitation type");
                 Err(EventError::UnexpectedValue)
             }
         }
@@ -1160,7 +1188,7 @@ impl ObservationEvent {
 
     pub fn get_lightning_avg_distance(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 14).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve average distance of lighting strike from {}",
                 std::any::type_name::<Self>()
             );
@@ -1172,7 +1200,7 @@ impl ObservationEvent {
 
     pub fn get_lightning_strike_count(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 15).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve lightning strike count from {}",
                 std::any::type_name::<Self>()
             );
@@ -1184,7 +1212,7 @@ impl ObservationEvent {
 
     pub fn get_battery_voltage(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 16).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve battery voltage from {}",
                 std::any::type_name::<Self>()
             );
@@ -1196,7 +1224,7 @@ impl ObservationEvent {
 
     pub fn get_report_interval(&self) -> Result<f32, EventError> {
         let data = value_at(&self.obs, 17).ok_or_else(|| {
-            eprintln!(
+            debug!(
                 "Unable to retrieve report interval from {}",
                 std::any::type_name::<Self>()
             );

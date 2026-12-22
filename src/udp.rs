@@ -1,7 +1,7 @@
 //! Primary interface for WeatherFlow Tempest weather data over UDP
 
 use crate::data::*;
-use log::trace;
+use log::{debug, error, trace, warn};
 use serde_json::{Error, Value};
 use std::net::Ipv4Addr;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
@@ -606,7 +606,7 @@ impl Tempest {
                 let len = match tempest.recv.recv_from(&mut recv_buffer).await {
                     Ok((len, _addr)) => len,
                     Err(e) => {
-                        eprintln!("Failed to receive UDP packet: {e}");
+                        error!("Failed to receive UDP packet: {e}");
                         continue;
                     }
                 };
@@ -615,9 +615,7 @@ impl Tempest {
                 let json: Value = match serde_json::from_slice(&recv_buffer[0..len]) {
                     Ok(value) => value,
                     Err(e) => {
-                        eprintln!(
-                            "Failed to deserialize packet contents into serde JSON value: {e}"
-                        );
+                        warn!("Ignoring a packet that is not valid JSON: {e}");
                         continue;
                     }
                 };
@@ -640,10 +638,10 @@ impl Tempest {
                                     let _ = tx
                                         .send(EventType::Observation(event))
                                         .await
-                                        .inspect_err(|e| eprintln!("Unable to send {e:?}"));
+                                        .inspect_err(|e| debug!("Unable to send {e:?}"));
                                 }
                             }
-                            Err(e) => eprintln!("Error : {e}"),
+                            Err(e) => warn!("Ignoring an invalid obs_st packet: {e}"),
                         }
                     }
                     // Air observation event
@@ -661,24 +659,20 @@ impl Tempest {
                                     stations.contains(&event.get_serial_number())
                                 }) {
                                     let _ = tx.send(EventType::Air(event)).await.inspect_err(|e| {
-                                        eprintln!("Unable to send {e:?}");
+                                        debug!("Unable to send {e:?}");
                                     });
                                 }
                             }
-                            Err(e) => eprintln!("Error : {e}"),
+                            Err(e) => warn!("Ignoring an invalid obs_air packet: {e}"),
                         }
                     }
                     // Sky observation event
                     Some("obs_sky") => {
-                        println!("Converting JSON to serde value");
                         let evt: Result<ObservationSkyEvent, Error> = serde_json::from_value(json);
-
-                        println!("Converted");
 
                         match evt {
                             Ok(event) => {
                                 if caching {
-                                    println!("Caching");
                                     tempest.cache_station_sky_event(event.clone());
                                 }
 
@@ -687,11 +681,11 @@ impl Tempest {
                                     stations.contains(&event.get_serial_number())
                                 }) {
                                     let _ = tx.send(EventType::Sky(event)).await.inspect_err(|e| {
-                                        eprintln!("Unable to send {e:?}");
+                                        debug!("Unable to send {e:?}");
                                     });
                                 }
                             }
-                            Err(e) => eprintln!("Error: {e}"),
+                            Err(e) => warn!("Ignoring an invalid obs_sky packet: {e}"),
                         }
                     }
                     // Hub Status Event
@@ -711,10 +705,10 @@ impl Tempest {
                                     let _ = tx
                                         .send(EventType::HubStatus(event))
                                         .await
-                                        .inspect_err(|e| eprintln!("Unable to send {e:?}"));
+                                        .inspect_err(|e| debug!("Unable to send {e:?}"));
                                 }
                             }
-                            Err(e) => eprintln!("Error : {e}"),
+                            Err(e) => warn!("Ignoring an invalid hub_status packet: {e}"),
                         }
                     }
                     //  Rapid wind event
@@ -733,12 +727,12 @@ impl Tempest {
                                 }) {
                                     let _ = tx.send(EventType::RapidWind(event)).await.inspect_err(
                                         |e| {
-                                            eprintln!("Unable to send {e:?}");
+                                            debug!("Unable to send {e:?}");
                                         },
                                     );
                                 }
                             }
-                            Err(e) => eprintln!("Error : {e}"),
+                            Err(e) => warn!("Ignoring an invalid rapid_wind packet: {e}"),
                         }
                     }
                     // Precipitation event
@@ -757,11 +751,11 @@ impl Tempest {
                                 }) {
                                     let _ =
                                         tx.send(EventType::Rain(event)).await.inspect_err(|e| {
-                                            eprintln!("Unable to send {e:?}");
+                                            debug!("Unable to send {e:?}");
                                         });
                                 }
                             }
-                            Err(e) => eprintln!("Error : {e}"),
+                            Err(e) => warn!("Ignoring an invalid evt_precip packet: {e}"),
                         }
                     }
                     // Lightning strike event
@@ -780,12 +774,12 @@ impl Tempest {
                                 }) {
                                     let _ = tx.send(EventType::Lightning(event)).await.inspect_err(
                                         |e| {
-                                            eprintln!("Unable to send {e:?}");
+                                            debug!("Unable to send {e:?}");
                                         },
                                     );
                                 }
                             }
-                            Err(e) => eprintln!("Error : {e}"),
+                            Err(e) => warn!("Ignoring an invalid evt_strike packet: {e}"),
                         }
                     }
                     // Device status event
@@ -806,15 +800,15 @@ impl Tempest {
                                         .send(EventType::DeviceStatus(event))
                                         .await
                                         .inspect_err(|e| {
-                                            eprintln!("Unable to send {e:?}");
+                                            debug!("Unable to send {e:?}");
                                         });
                                 }
                             }
-                            Err(e) => eprintln!("Error : {e}"),
+                            Err(e) => warn!("Ignoring an invalid device_status packet: {e}"),
                         }
                     }
                     _ => {
-                        eprintln!("Unknown event type received");
+                        warn!("Ignoring a packet with an unknown event type");
                     }
                 };
             }
@@ -1016,7 +1010,6 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        println!("Assert");
         assert_eq!(tempest.get_lux("ST-00000512"), Some(9000.0));
     }
 

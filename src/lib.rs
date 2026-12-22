@@ -15,6 +15,9 @@
 //! ## References
 //! - [`WeatherFlow UDP`](https://weatherflow.github.io/Tempest/api/udp/v171/)
 
+// Libraries must not write to the terminal of the application, so use the log macros
+#![cfg_attr(not(test), warn(clippy::print_stdout, clippy::print_stderr))]
+
 pub mod data;
 pub mod mock;
 pub mod test_common;
