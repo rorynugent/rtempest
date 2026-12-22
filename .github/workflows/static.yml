@@ -20,37 +20,37 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Build docs
+        run: cargo doc --document-private-items --no-deps -p rtempest
+      - name: Fix index
+        run: |
+          echo "<meta http-equiv=\"refresh\" content=\"0; url=rtempest\">" > target/doc/index.html
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          # Upload entire repository
+          path: './target/doc'
+
+  # Separate job because deploy-pages can miss an artifact uploaded moments
+  # earlier in the same job: https://github.com/actions/deploy-pages/issues/451
   deploy:
+    # Pull requests only check that the docs build
+    if: github.event_name != 'pull_request'
+    needs: docs
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-      - name: Setup Rust toolchain
-        uses: actions-rs/toolchain@v1
-        with:
-            toolchain: stable
-            components: rustfmt, clippy
-            default: true
-      - name: Build docs
-        uses: actions-rs/cargo@v1
-        with:
-            command: doc
-            args: --document-private-items --no-deps -p rtempest
-            env: RUSTDOCFLAGS=--cfg="docsrs"
-      - name: Fix index
-        run: |
-          echo "<meta http-equiv=\"refresh\" content=\"0; url=rtempest\">" > target/doc/index.html
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          # Upload entire repository
-          path: './target/doc'
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
