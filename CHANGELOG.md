@@ -2,12 +2,16 @@
 
 ## [Unreleased]
 
+[Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
+
+## [0.1.2] - 2026-12-22
+
 - Raise minimum `serde_json` to 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659)
 - Raise minimum `tokio` to 1.53.3 (RUSTSEC-2026-0386)
 - Reduce `tokio` features to `net`, `rt` and `sync`. If you relied on this crate to enable `macros` or `rt-multi-thread`, enable them in your own `Cargo.toml`
 - Set minimum supported Rust version to 1.85
 
-[Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.1...HEAD
+[0.1.2]: https://github.com/rorynugent/rtempest/compare/0.1.1...0.1.2
 
 ## [0.1.1] - 2026-01-12
 
