@@ -8,7 +8,7 @@ repository = "https://github.com/rorynugent/rtempest"
 description = """
 A crate for retrieving and parsing WeatherFlow Tempest weather station data.
 """
-keywords = ["weather", "tempest", "iot", "udp", "async", "api"]
+keywords = ["weather", "tempest", "iot", "udp", "async"]
 
 [features]
 default = []
