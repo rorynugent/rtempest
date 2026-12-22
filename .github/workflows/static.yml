@@ -20,11 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Single deploy job since we're just deploying
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+  docs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -43,6 +39,18 @@ jobs:
         with:
           # Upload entire repository
           path: './target/doc'
+
+  # Separate job because deploy-pages can miss an artifact uploaded moments
+  # earlier in the same job: https://github.com/actions/deploy-pages/issues/451
+  deploy:
+    # Pull requests only check that the docs build
+    if: github.event_name != 'pull_request'
+    needs: docs
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
