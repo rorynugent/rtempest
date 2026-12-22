@@ -130,6 +130,6 @@ async fn udp() {
     }
 }
 
-fn finished(success: &Vec<bool>) -> bool {
+fn finished(success: &[bool]) -> bool {
     !success.contains(&false)
 }
