@@ -1,6 +1,6 @@
 //! Data structures for managing WeatherFlow Tempest weather data
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, de::Error};
 use std::fmt;
 
 /// Weather event types
@@ -430,12 +430,38 @@ pub enum EventError {
     UnexpectedValue,
 }
 
+/// Deserialize an array, and reject it if it has fewer than `MIN` values
+///
+/// Events that use this can index up to `MIN` without a bounds check.
+fn at_least<'de, D, T, const MIN: usize>(deserializer: D) -> Result<Vec<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    let values = Vec::deserialize(deserializer)?;
+
+    if values.len() < MIN {
+        return Err(D::Error::custom(format!(
+            "expected at least {MIN} values, got {}",
+            values.len()
+        )));
+    }
+
+    Ok(values)
+}
+
+/// Get a value from the first observation, or `None` if it is missing
+fn value_at<T: Copy>(obs: &[Vec<T>], index: usize) -> Option<T> {
+    obs.first()?.get(index).copied()
+}
+
 /// Rain start event for a station
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RainStartEvent {
     serial_number: String,
     r#type: String,
     hub_sn: String,
+    #[serde(deserialize_with = "at_least::<_, _, 1>")]
     evt: Vec<u64>,
 }
 
@@ -471,6 +497,7 @@ pub struct LightningStrikeEvent {
     serial_number: String,
     r#type: String,
     hub_sn: String,
+    #[serde(deserialize_with = "at_least::<_, _, 3>")]
     evt: Vec<u64>,
 }
 
@@ -516,6 +543,7 @@ pub struct RapidWindEvent {
     serial_number: String,
     r#type: String,
     hub_sn: String,
+    #[serde(deserialize_with = "at_least::<_, _, 3>")]
     ob: Vec<f64>,
 }
 
@@ -598,97 +626,97 @@ impl ObservationAirEvent {
     }
 
     pub fn get_timestamp(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 0).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve timestamp from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[0];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_station_pressure(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 1).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve station pressure from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[1];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_air_temperature(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 2).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve air temperature from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[2];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_relative_humidity(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 3).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve relative humidity from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[3];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_lightning_count(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 4).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve lightning strike count from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[4];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_lightning_avg_distance(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 5).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve lightning avg distance from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[5];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_battery_voltage(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 6).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve battery voltage from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[6];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_report_interval(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 7).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve report interval from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[7];
+        })?;
 
         Ok(data)
     }
@@ -731,8 +759,8 @@ impl ObservationSkyEvent {
     }
 
     pub fn get_timestamp(&self) -> Result<Option<f32>, EventError> {
-        match self.obs.first() {
-            Some(obs) => Ok(obs[0]),
+        match value_at(&self.obs, 0) {
+            Some(value) => Ok(value),
             None => {
                 eprintln!(
                     "Unable to retrieve timestamp from {}",
@@ -887,8 +915,8 @@ impl ObservationSkyEvent {
     }
 
     pub fn get_wind_sample_interval(&self) -> Result<Option<f32>, EventError> {
-        match self.obs.first() {
-            Some(obs) => Ok(obs[13]),
+        match value_at(&self.obs, 13) {
+            Some(value) => Ok(value),
             None => {
                 eprintln!(
                     "Unable to retrieve wind sample interval from {}",
@@ -954,169 +982,169 @@ impl ObservationEvent {
     }
 
     pub fn get_timestamp(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 0).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve timestamp from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[0];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_wind_lull(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 1).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve wind lull from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[1];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_wind_avg(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 2).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve wind average from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[2];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_wind_gust(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 3).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve wind gust from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[3];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_wind_direction(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 4).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve wind direction from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[4];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_wind_sample_interval(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 5).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve wind sample interval from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[5];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_station_pressure(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 6).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve station pressure from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[6];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_air_temperature(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 7).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve air temperature from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[7];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_rh(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 8).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve R/H from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[8];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_illuminance(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 9).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve illuminance from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[9];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_uv(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 10).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve UV from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[10];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_solar_radiation(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 11).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve solar radiation from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[11];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_rain_amount_prev_min(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 12).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve previous minute's rain amount from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[12];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_precip_type(&self) -> Result<PrecipitationType, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 13).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve precipitation type from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[13];
+        })?;
 
         match data as u16 {
             0 => Ok(PrecipitationType::None),
@@ -1131,49 +1159,49 @@ impl ObservationEvent {
     }
 
     pub fn get_lightning_avg_distance(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 14).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve average distance of lighting strike from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[14];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_lightning_strike_count(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 15).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve lightning strike count from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[15];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_battery_voltage(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 16).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve battery voltage from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[16];
+        })?;
 
         Ok(data)
     }
 
     pub fn get_report_interval(&self) -> Result<f32, EventError> {
-        let data = self.obs.first().ok_or_else(|| {
+        let data = value_at(&self.obs, 17).ok_or_else(|| {
             eprintln!(
                 "Unable to retrieve report interval from {}",
                 std::any::type_name::<Self>()
             );
             EventError::ParseError
-        })?[17];
+        })?;
 
         Ok(data)
     }
@@ -1310,29 +1338,29 @@ impl HubStatusEvent {
     }
 
     pub fn get_radio_version(&self) -> u16 {
-        self.radio_stats[0]
+        self.radio_stats.first().copied().unwrap_or_default()
     }
 
     pub fn get_radio_reboot_count(&self) -> u16 {
-        self.radio_stats[1]
+        self.radio_stats.get(1).copied().unwrap_or_default()
     }
 
     pub fn get_radio_i2c_error_count(&self) -> u16 {
-        self.radio_stats[2]
+        self.radio_stats.get(2).copied().unwrap_or_default()
     }
 
     pub fn get_radio_status(&self) -> RadioStatus {
-        match self.radio_stats[3] {
-            0 => RadioStatus::RadioOff,
-            1 => RadioStatus::RadioOn,
-            3 => RadioStatus::RadioActive,
-            7 => RadioStatus::BLEConnected,
+        match self.radio_stats.get(3) {
+            Some(0) => RadioStatus::RadioOff,
+            Some(1) => RadioStatus::RadioOn,
+            Some(3) => RadioStatus::RadioActive,
+            Some(7) => RadioStatus::BLEConnected,
             _ => RadioStatus::Unknown,
         }
     }
 
     pub fn get_radio_network_id(&self) -> u16 {
-        self.radio_stats[4]
+        self.radio_stats.get(4).copied().unwrap_or_default()
     }
 }
 
@@ -1763,5 +1791,87 @@ mod test {
         assert_eq!(hub_status.get_radio_reboot_count(), 1);
         assert_eq!(hub_status.get_radio_status(), RadioStatus::RadioActive);
         assert_eq!(hub_status.get_radio_network_id(), 2839);
+    }
+
+    #[test]
+    fn short_observations_return_errors() {
+        const ERR: Result<f32, EventError> = Err(EventError::ParseError);
+
+        for obs in [vec![], vec![vec![]]] {
+            let st = ObservationEvent {
+                serial_number: "ST-00000512".to_string(),
+                r#type: "obs_st".to_string(),
+                hub_sn: "HB-00013030".to_string(),
+                obs: obs.clone(),
+                firmware_revision: 129,
+            };
+            assert_eq!(st.get_timestamp(), ERR);
+            assert_eq!(st.get_wind_lull(), ERR);
+            assert_eq!(st.get_wind_avg(), ERR);
+            assert_eq!(st.get_wind_gust(), ERR);
+            assert_eq!(st.get_wind_direction(), ERR);
+            assert_eq!(st.get_wind_sample_interval(), ERR);
+            assert_eq!(st.get_station_pressure(), ERR);
+            assert_eq!(st.get_air_temperature(), ERR);
+            assert_eq!(st.get_rh(), ERR);
+            assert_eq!(st.get_illuminance(), ERR);
+            assert_eq!(st.get_uv(), ERR);
+            assert_eq!(st.get_solar_radiation(), ERR);
+            assert_eq!(st.get_rain_amount_prev_min(), ERR);
+            assert_eq!(st.get_precip_type(), Err(EventError::ParseError));
+            assert_eq!(st.get_lightning_avg_distance(), ERR);
+            assert_eq!(st.get_lightning_strike_count(), ERR);
+            assert_eq!(st.get_battery_voltage(), ERR);
+            assert_eq!(st.get_report_interval(), ERR);
+
+            let air = ObservationAirEvent {
+                serial_number: "AR-00004049".to_string(),
+                r#type: "obs_air".to_string(),
+                hub_sn: "HB-00000001".to_string(),
+                obs,
+                firmware_revision: 17,
+            };
+            assert_eq!(air.get_timestamp(), ERR);
+            assert_eq!(air.get_station_pressure(), ERR);
+            assert_eq!(air.get_air_temperature(), ERR);
+            assert_eq!(air.get_relative_humidity(), ERR);
+            assert_eq!(air.get_lightning_count(), ERR);
+            assert_eq!(air.get_lightning_avg_distance(), ERR);
+            assert_eq!(air.get_battery_voltage(), ERR);
+            assert_eq!(air.get_report_interval(), ERR);
+        }
+
+        let sky = ObservationSkyEvent {
+            serial_number: "SK-00008453".to_string(),
+            r#type: "obs_sky".to_string(),
+            hub_sn: "HB-00000001".to_string(),
+            obs: vec![vec![]],
+            firmware_revision: 29,
+        };
+        assert_eq!(sky.get_timestamp(), Err(EventError::ParseError));
+        assert_eq!(sky.get_wind_sample_interval(), Err(EventError::ParseError));
+    }
+
+    #[test]
+    fn missing_radio_stats_use_defaults() {
+        let hub_status = HubStatusEvent {
+            serial_number: "HB-00000001".to_string(),
+            r#type: "hub_status".to_string(),
+            firmware_revision: "35".to_string(),
+            uptime: 1670133,
+            rssi: -62,
+            timestamp: 1495724691,
+            reset_flags: "BOR,PIN,POR".to_string(),
+            seq: 48,
+            fs: None,
+            radio_stats: vec![],
+            mqtt_stats: vec![],
+        };
+
+        assert_eq!(hub_status.get_radio_version(), 0);
+        assert_eq!(hub_status.get_radio_reboot_count(), 0);
+        assert_eq!(hub_status.get_radio_i2c_error_count(), 0);
+        assert_eq!(hub_status.get_radio_status(), RadioStatus::Unknown);
+        assert_eq!(hub_status.get_radio_network_id(), 0);
     }
 }

@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Fix the first cached observation from a station. The wind average, wind direction, lightning count and lightning distance were incorrect.
+- Fix a panic that stopped the listener. A packet with too few values caused the panic.
 
 [Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
 

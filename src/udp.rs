@@ -826,6 +826,9 @@ mod test {
     use super::*;
     use crate::mock::MockSender;
     use crate::test_common::*;
+    use serde_json::json;
+    use std::time::Duration;
+    use tokio::time::timeout;
 
     async fn test_setup(caching: bool) -> (MockSender, Tempest, Receiver<EventType>, u16) {
         let mock = MockSender::bind();
@@ -1244,5 +1247,65 @@ mod test {
         receiver.recv().await;
 
         assert_eq!(tempest.get_lightning_energy("ST-00000512"), Some(3848));
+    }
+
+    /// Every event type with fewer values than the UDP reference defines
+    fn short_payloads() -> Vec<Vec<u8>> {
+        [
+            json!({"serial_number":"ST-1","type":"obs_st","hub_sn":"HB-1","obs":[],"firmware_revision":1}),
+            json!({"serial_number":"ST-1","type":"obs_st","hub_sn":"HB-1","obs":[[]],"firmware_revision":1}),
+            json!({"serial_number":"ST-1","type":"obs_st","hub_sn":"HB-1","obs":[[1]],"firmware_revision":1}),
+            json!({"serial_number":"AR-1","type":"obs_air","hub_sn":"HB-1","obs":[[1]],"firmware_revision":1}),
+            json!({"serial_number":"SK-1","type":"obs_sky","hub_sn":"HB-1","obs":[[]],"firmware_revision":1}),
+            json!({"serial_number":"ST-1","type":"evt_precip","hub_sn":"HB-1","evt":[]}),
+            json!({"serial_number":"ST-1","type":"evt_strike","hub_sn":"HB-1","evt":[1, 2]}),
+            json!({"serial_number":"ST-1","type":"rapid_wind","hub_sn":"HB-1","ob":[1.0, 2.0]}),
+            json!({"serial_number":"HB-1","type":"hub_status","firmware_revision":"1","uptime":1,"rssi":-1,"timestamp":1,"reset_flags":"POR","seq":1,"radio_stats":[],"mqtt_stats":[]}),
+        ]
+        .iter()
+        .map(|payload| serde_json::to_vec(payload).expect("Failed to convert JSON to vector"))
+        .collect()
+    }
+
+    /// Short packets must not stop the listener or panic in the code that reads the events
+    async fn survives_short_packets(caching: bool) {
+        let (mock, _tempest, mut receiver, port) = test_setup(caching).await;
+
+        // send each packet twice to cover both adding to and updating the cache
+        for payload in short_payloads() {
+            mock.send(payload.clone(), port);
+            mock.send(payload, port);
+        }
+        mock.send(get_station_observation_payload(), port);
+
+        loop {
+            let event = timeout(Duration::from_secs(5), receiver.recv())
+                .await
+                .expect("Timed out waiting for the valid observation")
+                .expect("Listener stopped after a short packet");
+
+            match event {
+                EventType::Observation(event) => {
+                    let _ = event.to_string();
+                    if event.get_serial_number() == "ST-00000512" {
+                        return;
+                    }
+                }
+                EventType::Air(event) => drop(event.to_string()),
+                EventType::Sky(event) => drop(event.to_string()),
+                EventType::HubStatus(event) => drop(event.to_string()),
+                event => panic!("Short event was not rejected: {event:?}"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn short_packets_with_cache() {
+        survives_short_packets(true).await;
+    }
+
+    #[tokio::test]
+    async fn short_packets_without_cache() {
+        survives_short_packets(false).await;
     }
 }
