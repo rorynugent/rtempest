@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Fix the first cached observation from a station. The wind average, wind direction, lightning count and lightning distance were incorrect.
+
 [Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
 
 ## [0.1.2] - 2026-12-22

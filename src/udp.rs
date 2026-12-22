@@ -1053,7 +1053,7 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_wind_avg("ST-00000512"), Some(0.27));
+        assert_eq!(tempest.get_wind_avg("ST-00000512"), Some(0.22));
     }
 
     #[tokio::test]
@@ -1075,7 +1075,7 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_wind_direction("ST-00000512"), Some(3.0));
+        assert_eq!(tempest.get_wind_direction("ST-00000512"), Some(144.0));
     }
 
     #[tokio::test]
@@ -1181,7 +1181,10 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_lightning_avg_distance("ST-00000512"), Some(0.0));
+        assert_eq!(
+            tempest.get_lightning_avg_distance("ST-00000512"),
+            Some(15.0)
+        );
     }
 
     #[tokio::test]
@@ -1192,7 +1195,7 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_lightning_count("ST-00000512"), Some(0.0));
+        assert_eq!(tempest.get_lightning_count("ST-00000512"), Some(2.0));
     }
 
     #[tokio::test]
