@@ -2,7 +2,8 @@ use rtempest::{data::EventType, udp::Tempest};
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
-    let mut receiver = Tempest::listen_udp_subscribe(vec!["ST-00084233"]).await?;
+    // replace this with the serial number of your station
+    let mut receiver = Tempest::listen_udp_subscribe(vec!["ST-00000512"]).await?;
 
     while let Some(event) = receiver.recv().await {
         match &event {
