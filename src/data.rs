@@ -123,22 +123,22 @@ impl From<ObservationEvent> for Station {
             hub_sn: event.hub_sn().to_string(),
             firmware_revision: Some(event.firmware_revision()),
             serial_number: event.serial_number().to_string(),
-            battery_voltage: event.battery_voltage().ok(),
+            battery_voltage: event.battery_voltage().ok().flatten(),
             // common weather data
-            air_temperature: event.air_temperature().ok(),
-            station_pressure: event.station_pressure().ok(),
-            relative_humidity: event.relative_humidity().ok(),
-            lightning_strike_count: event.lightning_strike_count().ok(),
-            lightning_strike_avg_distance: event.lightning_avg_distance().ok(),
-            illuminance: event.illuminance().ok(),
-            uv: event.uv().ok(),
-            rain_amount_prev_minute: event.rain_amount_prev_min().ok(),
+            air_temperature: event.air_temperature().ok().flatten(),
+            station_pressure: event.station_pressure().ok().flatten(),
+            relative_humidity: event.relative_humidity().ok().flatten(),
+            lightning_strike_count: event.lightning_strike_count().ok().flatten(),
+            lightning_strike_avg_distance: event.lightning_avg_distance().ok().flatten(),
+            illuminance: event.illuminance().ok().flatten(),
+            uv: event.uv().ok().flatten(),
+            rain_amount_prev_minute: event.rain_amount_prev_min().ok().flatten(),
             prev_rain_timestamp: None,
-            wind_lull: event.wind_lull().ok(),
-            wind_avg: event.wind_avg().ok(),
-            wind_gust: event.wind_gust().ok(),
-            wind_direction: event.wind_direction().ok(),
-            solar_radiation: event.solar_radiation().ok(),
+            wind_lull: event.wind_lull().ok().flatten(),
+            wind_avg: event.wind_avg().ok().flatten(),
+            wind_gust: event.wind_gust().ok().flatten(),
+            wind_direction: event.wind_direction().ok().flatten(),
+            solar_radiation: event.solar_radiation().ok().flatten(),
             precipitation_type: event.precip_type().ok(),
             // events
             observation: Some(event),
@@ -271,13 +271,13 @@ impl From<ObservationAirEvent> for Station {
             hub_sn: event.hub_sn().to_string(),
             firmware_revision: Some(event.firmware_revision()),
             serial_number: event.serial_number().to_string(),
-            battery_voltage: event.battery_voltage().ok(),
+            battery_voltage: event.battery_voltage().ok().flatten(),
             // common weather data
-            air_temperature: event.air_temperature().ok(),
-            station_pressure: event.station_pressure().ok(),
-            relative_humidity: event.relative_humidity().ok(),
-            lightning_strike_count: event.lightning_strike_count().ok(),
-            lightning_strike_avg_distance: event.lightning_avg_distance().ok(),
+            air_temperature: event.air_temperature().ok().flatten(),
+            station_pressure: event.station_pressure().ok().flatten(),
+            relative_humidity: event.relative_humidity().ok().flatten(),
+            lightning_strike_count: event.lightning_strike_count().ok().flatten(),
+            lightning_strike_avg_distance: event.lightning_avg_distance().ok().flatten(),
             illuminance: None,
             uv: None,
             rain_amount_prev_minute: None,
@@ -461,6 +461,14 @@ fn optional_f32_at(obs: &[Vec<Option<f64>>], index: usize) -> Option<Option<f32>
     value_at(obs, index).map(|value| value.map(|value| value as f32))
 }
 
+/// Format a value for display, or "unknown" if it is null or missing
+fn or_unknown<T: fmt::Display>(value: Result<Option<T>, EventError>) -> String {
+    match value {
+        Ok(Some(value)) => value.to_string(),
+        _ => "unknown".to_string(),
+    }
+}
+
 /// Rain start event for a station
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RainStartEvent {
@@ -594,7 +602,7 @@ pub struct ObservationAirEvent {
     serial_number: String,
     r#type: String,
     hub_sn: String,
-    obs: Vec<Vec<f64>>,
+    obs: Vec<Vec<Option<f64>>>,
     firmware_revision: u16,
 }
 
@@ -603,17 +611,17 @@ impl fmt::Display for ObservationAirEvent {
         write!(
             f,
             "ObservationAirEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Station Pressure: {}, Air Temperature: {}, Relative Humidity: {}%, Lightning Strike Count: {}, Lightning Strike Avg Distance: {} km, Battery Voltage: {}V, Report Interval: {})",
-            self.timestamp().unwrap_or(0),
+            or_unknown(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
             self.firmware_revision(),
-            self.station_pressure().unwrap_or(0.0),
-            self.air_temperature().unwrap_or(0.0),
-            self.relative_humidity().unwrap_or(0.0),
-            self.lightning_strike_count().unwrap_or(0.0),
-            self.lightning_avg_distance().unwrap_or(0.0),
-            self.battery_voltage().unwrap_or(0.0),
-            self.report_interval().unwrap_or(0.0),
+            or_unknown(self.station_pressure()),
+            or_unknown(self.air_temperature()),
+            or_unknown(self.relative_humidity()),
+            or_unknown(self.lightning_strike_count()),
+            or_unknown(self.lightning_avg_distance()),
+            or_unknown(self.battery_voltage()),
+            or_unknown(self.report_interval()),
         )
     }
 }
@@ -631,7 +639,7 @@ impl ObservationAirEvent {
         self.firmware_revision
     }
 
-    pub fn timestamp(&self) -> Result<u64, EventError> {
+    pub fn timestamp(&self) -> Result<Option<u64>, EventError> {
         let data = value_at(&self.obs, 0).ok_or_else(|| {
             debug!(
                 "Unable to retrieve timestamp from {}",
@@ -640,10 +648,10 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as u64)
+        Ok(data.map(|value| value as u64))
     }
 
-    pub fn station_pressure(&self) -> Result<f32, EventError> {
+    pub fn station_pressure(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 1).ok_or_else(|| {
             debug!(
                 "Unable to retrieve station pressure from {}",
@@ -652,10 +660,10 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn air_temperature(&self) -> Result<f32, EventError> {
+    pub fn air_temperature(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 2).ok_or_else(|| {
             debug!(
                 "Unable to retrieve air temperature from {}",
@@ -664,10 +672,10 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn relative_humidity(&self) -> Result<f32, EventError> {
+    pub fn relative_humidity(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 3).ok_or_else(|| {
             debug!(
                 "Unable to retrieve relative humidity from {}",
@@ -676,10 +684,10 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn lightning_strike_count(&self) -> Result<f32, EventError> {
+    pub fn lightning_strike_count(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 4).ok_or_else(|| {
             debug!(
                 "Unable to retrieve lightning strike count from {}",
@@ -688,10 +696,10 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn lightning_avg_distance(&self) -> Result<f32, EventError> {
+    pub fn lightning_avg_distance(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 5).ok_or_else(|| {
             debug!(
                 "Unable to retrieve lightning avg distance from {}",
@@ -700,10 +708,10 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn battery_voltage(&self) -> Result<f32, EventError> {
+    pub fn battery_voltage(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 6).ok_or_else(|| {
             debug!(
                 "Unable to retrieve battery voltage from {}",
@@ -712,10 +720,10 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn report_interval(&self) -> Result<f32, EventError> {
+    pub fn report_interval(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 7).ok_or_else(|| {
             debug!(
                 "Unable to retrieve report interval from {}",
@@ -724,7 +732,7 @@ impl ObservationAirEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 }
 
@@ -934,7 +942,7 @@ pub struct ObservationEvent {
     serial_number: String,
     r#type: String,
     hub_sn: String,
-    obs: Vec<Vec<f64>>,
+    obs: Vec<Vec<Option<f64>>>,
     firmware_revision: u16,
 }
 
@@ -943,27 +951,27 @@ impl fmt::Display for ObservationEvent {
         write!(
             f,
             "ObservationEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Wind Lull: {} m/s, Wind Avg: {} m/s, Wind Gust: {} m/s, Wind Direction: {}°, Wind Sample Interval: {}s, Station Pressure: {} MB, Air Temperature: {}°C, Relative Humidity: {}%, Illuminance: {} lux, UV: {} Index, Solar Radiation: {} W/m^2, Rain Previous Minute: {} mm, Precipitation: {}, Lightning Strike Avg Distance: {} km, Lightning Strike Count: {}, Battery: {}V, Report Interval: {} min(s)",
-            self.timestamp().unwrap_or(0),
+            or_unknown(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
             self.firmware_revision(),
-            self.wind_lull().unwrap_or(0.0),
-            self.wind_avg().unwrap_or(0.0),
-            self.wind_gust().unwrap_or(0.0),
-            self.wind_direction().unwrap_or(0.0),
-            self.wind_sample_interval().unwrap_or(0.0),
-            self.station_pressure().unwrap_or(0.0),
-            self.air_temperature().unwrap_or(0.0),
-            self.relative_humidity().unwrap_or(0.0),
-            self.illuminance().unwrap_or(0.0),
-            self.uv().unwrap_or(0.0),
-            self.solar_radiation().unwrap_or(0.0),
-            self.rain_amount_prev_min().unwrap_or(0.0),
-            self.precip_type().unwrap_or(PrecipitationType::None),
-            self.lightning_avg_distance().unwrap_or(0.0),
-            self.lightning_strike_count().unwrap_or(0.0),
-            self.battery_voltage().unwrap_or(0.0),
-            self.report_interval().unwrap_or(0.0),
+            or_unknown(self.wind_lull()),
+            or_unknown(self.wind_avg()),
+            or_unknown(self.wind_gust()),
+            or_unknown(self.wind_direction()),
+            or_unknown(self.wind_sample_interval()),
+            or_unknown(self.station_pressure()),
+            or_unknown(self.air_temperature()),
+            or_unknown(self.relative_humidity()),
+            or_unknown(self.illuminance()),
+            or_unknown(self.uv()),
+            or_unknown(self.solar_radiation()),
+            or_unknown(self.rain_amount_prev_min()),
+            or_unknown(self.precip_type().map(Some)),
+            or_unknown(self.lightning_avg_distance()),
+            or_unknown(self.lightning_strike_count()),
+            or_unknown(self.battery_voltage()),
+            or_unknown(self.report_interval()),
         )
     }
 }
@@ -981,7 +989,7 @@ impl ObservationEvent {
         self.firmware_revision
     }
 
-    pub fn timestamp(&self) -> Result<u64, EventError> {
+    pub fn timestamp(&self) -> Result<Option<u64>, EventError> {
         let data = value_at(&self.obs, 0).ok_or_else(|| {
             debug!(
                 "Unable to retrieve timestamp from {}",
@@ -990,10 +998,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as u64)
+        Ok(data.map(|value| value as u64))
     }
 
-    pub fn wind_lull(&self) -> Result<f32, EventError> {
+    pub fn wind_lull(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 1).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind lull from {}",
@@ -1002,10 +1010,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn wind_avg(&self) -> Result<f32, EventError> {
+    pub fn wind_avg(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 2).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind average from {}",
@@ -1014,10 +1022,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn wind_gust(&self) -> Result<f32, EventError> {
+    pub fn wind_gust(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 3).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind gust from {}",
@@ -1026,10 +1034,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn wind_direction(&self) -> Result<f32, EventError> {
+    pub fn wind_direction(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 4).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind direction from {}",
@@ -1038,10 +1046,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn wind_sample_interval(&self) -> Result<f32, EventError> {
+    pub fn wind_sample_interval(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 5).ok_or_else(|| {
             debug!(
                 "Unable to retrieve wind sample interval from {}",
@@ -1050,10 +1058,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn station_pressure(&self) -> Result<f32, EventError> {
+    pub fn station_pressure(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 6).ok_or_else(|| {
             debug!(
                 "Unable to retrieve station pressure from {}",
@@ -1062,10 +1070,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn air_temperature(&self) -> Result<f32, EventError> {
+    pub fn air_temperature(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 7).ok_or_else(|| {
             debug!(
                 "Unable to retrieve air temperature from {}",
@@ -1074,10 +1082,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn relative_humidity(&self) -> Result<f32, EventError> {
+    pub fn relative_humidity(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 8).ok_or_else(|| {
             debug!(
                 "Unable to retrieve R/H from {}",
@@ -1086,10 +1094,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn illuminance(&self) -> Result<f32, EventError> {
+    pub fn illuminance(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 9).ok_or_else(|| {
             debug!(
                 "Unable to retrieve illuminance from {}",
@@ -1098,10 +1106,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn uv(&self) -> Result<f32, EventError> {
+    pub fn uv(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 10).ok_or_else(|| {
             debug!(
                 "Unable to retrieve UV from {}",
@@ -1110,10 +1118,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn solar_radiation(&self) -> Result<f32, EventError> {
+    pub fn solar_radiation(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 11).ok_or_else(|| {
             debug!(
                 "Unable to retrieve solar radiation from {}",
@@ -1122,10 +1130,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn rain_amount_prev_min(&self) -> Result<f32, EventError> {
+    pub fn rain_amount_prev_min(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 12).ok_or_else(|| {
             debug!(
                 "Unable to retrieve previous minute's rain amount from {}",
@@ -1134,11 +1142,11 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
     pub fn precip_type(&self) -> Result<PrecipitationType, EventError> {
-        let data = value_at(&self.obs, 13).ok_or_else(|| {
+        let data = value_at(&self.obs, 13).flatten().ok_or_else(|| {
             debug!(
                 "Unable to retrieve precipitation type from {}",
                 std::any::type_name::<Self>()
@@ -1158,7 +1166,7 @@ impl ObservationEvent {
         }
     }
 
-    pub fn lightning_avg_distance(&self) -> Result<f32, EventError> {
+    pub fn lightning_avg_distance(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 14).ok_or_else(|| {
             debug!(
                 "Unable to retrieve average distance of lightning strike from {}",
@@ -1167,10 +1175,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn lightning_strike_count(&self) -> Result<f32, EventError> {
+    pub fn lightning_strike_count(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 15).ok_or_else(|| {
             debug!(
                 "Unable to retrieve lightning strike count from {}",
@@ -1179,10 +1187,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn battery_voltage(&self) -> Result<f32, EventError> {
+    pub fn battery_voltage(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 16).ok_or_else(|| {
             debug!(
                 "Unable to retrieve battery voltage from {}",
@@ -1191,10 +1199,10 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 
-    pub fn report_interval(&self) -> Result<f32, EventError> {
+    pub fn report_interval(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 17).ok_or_else(|| {
             debug!(
                 "Unable to retrieve report interval from {}",
@@ -1203,7 +1211,7 @@ impl ObservationEvent {
             EventError::ParseError
         })?;
 
-        Ok(data as f32)
+        Ok(data.map(|value| value as f32))
     }
 }
 
@@ -1425,24 +1433,24 @@ mod test {
             firmware_revision: 129,
             r#type: "obs_st".to_string(),
             obs: vec![vec![
-                1588948614.0,
-                0.18,
-                0.22,
-                0.27,
-                144.0,
-                6.0,
-                1017.57,
-                22.37,
-                50.26,
-                328.0,
-                0.03,
-                3.0,
-                0.000000,
-                0.0,
-                0.0,
-                0.0,
-                2.410,
-                1.0,
+                Some(1588948614.0),
+                Some(0.18),
+                Some(0.22),
+                Some(0.27),
+                Some(144.0),
+                Some(6.0),
+                Some(1017.57),
+                Some(22.37),
+                Some(50.26),
+                Some(328.0),
+                Some(0.03),
+                Some(3.0),
+                Some(0.000000),
+                Some(0.0),
+                Some(0.0),
+                Some(0.0),
+                Some(2.410),
+                Some(1.0),
             ]],
         };
 
@@ -1508,7 +1516,16 @@ mod test {
             r#type: "obs_air".to_string(),
             hub_sn: "HB-00000001".to_string(),
             firmware_revision: 17,
-            obs: vec![vec![1493164835.0, 835.0, 10.0, 45.0, 0.0, 0.0, 3.46, 1.0]],
+            obs: vec![vec![
+                Some(1493164835.0),
+                Some(835.0),
+                Some(10.0),
+                Some(45.0),
+                Some(0.0),
+                Some(0.0),
+                Some(3.46),
+                Some(1.0),
+            ]],
         };
 
         let station: Station = air.clone().into();
@@ -1626,20 +1643,29 @@ mod test {
             r#type: "obs_air".to_string(),
             hub_sn: "HB-00000001".to_string(),
             firmware_revision: 17,
-            obs: vec![vec![1493164835.0, 835.0, 10.0, 45.0, 0.0, 0.0, 3.46, 1.0]],
+            obs: vec![vec![
+                Some(1493164835.0),
+                Some(835.0),
+                Some(10.0),
+                Some(45.0),
+                Some(0.0),
+                Some(0.0),
+                Some(3.46),
+                Some(1.0),
+            ]],
         };
 
         assert_eq!(air.serial_number(), "AR-00004049");
         assert_eq!(air.hub_sn(), "HB-00000001");
         assert_eq!(air.firmware_revision(), 17);
-        assert_eq!(air.timestamp(), Ok(1493164835));
-        assert_eq!(air.station_pressure(), Ok(835.0));
-        assert_eq!(air.air_temperature(), Ok(10.0));
-        assert_eq!(air.relative_humidity(), Ok(45.0));
-        assert_eq!(air.lightning_strike_count(), Ok(0.0));
-        assert_eq!(air.lightning_avg_distance(), Ok(0.0));
-        assert_eq!(air.battery_voltage(), Ok(3.46));
-        assert_eq!(air.report_interval(), Ok(1.0));
+        assert_eq!(air.timestamp(), Ok(Some(1493164835)));
+        assert_eq!(air.station_pressure(), Ok(Some(835.0)));
+        assert_eq!(air.air_temperature(), Ok(Some(10.0)));
+        assert_eq!(air.relative_humidity(), Ok(Some(45.0)));
+        assert_eq!(air.lightning_strike_count(), Ok(Some(0.0)));
+        assert_eq!(air.lightning_avg_distance(), Ok(Some(0.0)));
+        assert_eq!(air.battery_voltage(), Ok(Some(3.46)));
+        assert_eq!(air.report_interval(), Ok(Some(1.0)));
     }
 
     #[test]
@@ -1694,48 +1720,48 @@ mod test {
             firmware_revision: 129,
             r#type: "obs_st".to_string(),
             obs: vec![vec![
-                1588948614.0,
-                0.18,
-                0.22,
-                0.27,
-                144.0,
-                6.0,
-                1017.57,
-                22.37,
-                50.26,
-                328.0,
-                0.03,
-                3.0,
-                0.000000,
-                0.0,
-                0.0,
-                0.0,
-                2.410,
-                1.0,
+                Some(1588948614.0),
+                Some(0.18),
+                Some(0.22),
+                Some(0.27),
+                Some(144.0),
+                Some(6.0),
+                Some(1017.57),
+                Some(22.37),
+                Some(50.26),
+                Some(328.0),
+                Some(0.03),
+                Some(3.0),
+                Some(0.000000),
+                Some(0.0),
+                Some(0.0),
+                Some(0.0),
+                Some(2.410),
+                Some(1.0),
             ]],
         };
 
         assert_eq!(observation.serial_number(), "ST-00000512");
         assert_eq!(observation.hub_sn(), "HB-00013030");
         assert_eq!(observation.firmware_revision(), 129);
-        assert_eq!(observation.timestamp(), Ok(1588948614));
-        assert_eq!(observation.wind_lull(), Ok(0.18));
-        assert_eq!(observation.wind_avg(), Ok(0.22));
-        assert_eq!(observation.wind_gust(), Ok(0.27));
-        assert_eq!(observation.wind_direction(), Ok(144.0));
-        assert_eq!(observation.wind_sample_interval(), Ok(6.0));
-        assert_eq!(observation.station_pressure(), Ok(1017.57));
-        assert_eq!(observation.air_temperature(), Ok(22.37));
-        assert_eq!(observation.relative_humidity(), Ok(50.26));
-        assert_eq!(observation.illuminance(), Ok(328.0));
-        assert_eq!(observation.uv(), Ok(0.03));
-        assert_eq!(observation.solar_radiation(), Ok(3.0));
-        assert_eq!(observation.rain_amount_prev_min(), Ok(0.000000));
+        assert_eq!(observation.timestamp(), Ok(Some(1588948614)));
+        assert_eq!(observation.wind_lull(), Ok(Some(0.18)));
+        assert_eq!(observation.wind_avg(), Ok(Some(0.22)));
+        assert_eq!(observation.wind_gust(), Ok(Some(0.27)));
+        assert_eq!(observation.wind_direction(), Ok(Some(144.0)));
+        assert_eq!(observation.wind_sample_interval(), Ok(Some(6.0)));
+        assert_eq!(observation.station_pressure(), Ok(Some(1017.57)));
+        assert_eq!(observation.air_temperature(), Ok(Some(22.37)));
+        assert_eq!(observation.relative_humidity(), Ok(Some(50.26)));
+        assert_eq!(observation.illuminance(), Ok(Some(328.0)));
+        assert_eq!(observation.uv(), Ok(Some(0.03)));
+        assert_eq!(observation.solar_radiation(), Ok(Some(3.0)));
+        assert_eq!(observation.rain_amount_prev_min(), Ok(Some(0.000000)));
         assert_eq!(observation.precip_type(), Ok(PrecipitationType::None));
-        assert_eq!(observation.lightning_avg_distance(), Ok(0.0));
-        assert_eq!(observation.lightning_strike_count(), Ok(0.0));
-        assert_eq!(observation.battery_voltage(), Ok(2.410));
-        assert_eq!(observation.report_interval(), Ok(1.0));
+        assert_eq!(observation.lightning_avg_distance(), Ok(Some(0.0)));
+        assert_eq!(observation.lightning_strike_count(), Ok(Some(0.0)));
+        assert_eq!(observation.battery_voltage(), Ok(Some(2.410)));
+        assert_eq!(observation.report_interval(), Ok(Some(1.0)));
     }
 
     #[test]
@@ -1795,7 +1821,7 @@ mod test {
 
     #[test]
     fn short_observations_return_errors() {
-        const ERR: Result<f32, EventError> = Err(EventError::ParseError);
+        const ERR: Result<Option<f32>, EventError> = Err(EventError::ParseError);
 
         for obs in [vec![], vec![vec![]]] {
             let st = ObservationEvent {

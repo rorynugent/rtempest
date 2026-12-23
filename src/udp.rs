@@ -111,42 +111,46 @@ impl Tempest {
                 observation.serial_number().to_string();
 
             self.write_inner().stations_cached[index].battery_voltage =
-                observation.battery_voltage().ok();
+                observation.battery_voltage().ok().flatten();
 
             // common weather data
             self.write_inner().stations_cached[index].station_pressure =
-                observation.station_pressure().ok();
+                observation.station_pressure().ok().flatten();
 
             self.write_inner().stations_cached[index].air_temperature =
-                observation.air_temperature().ok();
+                observation.air_temperature().ok().flatten();
 
             self.write_inner().stations_cached[index].relative_humidity =
-                observation.relative_humidity().ok();
+                observation.relative_humidity().ok().flatten();
 
             self.write_inner().stations_cached[index].lightning_strike_count =
-                observation.lightning_strike_count().ok();
+                observation.lightning_strike_count().ok().flatten();
 
             self.write_inner().stations_cached[index].lightning_strike_avg_distance =
-                observation.lightning_avg_distance().ok();
+                observation.lightning_avg_distance().ok().flatten();
 
-            self.write_inner().stations_cached[index].illuminance = observation.illuminance().ok();
+            self.write_inner().stations_cached[index].illuminance =
+                observation.illuminance().ok().flatten();
 
-            self.write_inner().stations_cached[index].uv = observation.uv().ok();
+            self.write_inner().stations_cached[index].uv = observation.uv().ok().flatten();
 
             self.write_inner().stations_cached[index].rain_amount_prev_minute =
-                observation.rain_amount_prev_min().ok();
+                observation.rain_amount_prev_min().ok().flatten();
 
-            self.write_inner().stations_cached[index].wind_lull = observation.wind_lull().ok();
+            self.write_inner().stations_cached[index].wind_lull =
+                observation.wind_lull().ok().flatten();
 
-            self.write_inner().stations_cached[index].wind_avg = observation.wind_avg().ok();
+            self.write_inner().stations_cached[index].wind_avg =
+                observation.wind_avg().ok().flatten();
 
-            self.write_inner().stations_cached[index].wind_gust = observation.wind_gust().ok();
+            self.write_inner().stations_cached[index].wind_gust =
+                observation.wind_gust().ok().flatten();
 
             self.write_inner().stations_cached[index].wind_direction =
-                observation.wind_direction().ok();
+                observation.wind_direction().ok().flatten();
 
             self.write_inner().stations_cached[index].solar_radiation =
-                observation.solar_radiation().ok();
+                observation.solar_radiation().ok().flatten();
 
             self.write_inner().stations_cached[index].precipitation_type =
                 observation.precip_type().ok();
@@ -216,23 +220,23 @@ impl Tempest {
                 Some(event.firmware_revision());
 
             self.write_inner().stations_cached[index].battery_voltage =
-                event.battery_voltage().ok();
+                event.battery_voltage().ok().flatten();
 
             // common weather data
             self.write_inner().stations_cached[index].station_pressure =
-                event.station_pressure().ok();
+                event.station_pressure().ok().flatten();
 
             self.write_inner().stations_cached[index].air_temperature =
-                event.air_temperature().ok();
+                event.air_temperature().ok().flatten();
 
             self.write_inner().stations_cached[index].relative_humidity =
-                event.relative_humidity().ok();
+                event.relative_humidity().ok().flatten();
 
             self.write_inner().stations_cached[index].lightning_strike_count =
-                event.lightning_strike_count().ok();
+                event.lightning_strike_count().ok().flatten();
 
             self.write_inner().stations_cached[index].lightning_strike_avg_distance =
-                event.lightning_avg_distance().ok();
+                event.lightning_avg_distance().ok().flatten();
 
             // cache event
             self.write_inner().stations_cached[index]
@@ -1442,5 +1446,39 @@ mod test {
             result.err().map(|e| e.kind()),
             Some(io::ErrorKind::AddrInUse)
         );
+    }
+
+    #[tokio::test]
+    async fn null_values_do_not_discard_observations() {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+
+        for payload in [
+            json!({"serial_number":"ST-1","type":"obs_st","hub_sn":"HB-1","firmware_revision":129,"obs":[
+                [1588948614,0.18,0.22,0.27,144,6,1017.57,null,50.26,328,0.03,3,0.0,null,15,2,2.410,1]
+            ]}),
+            json!({"serial_number":"AR-1","type":"obs_air","hub_sn":"HB-1","firmware_revision":17,"obs":[
+                [1493164835,835.0,null,50.26,0,0,3.46,1]
+            ]}),
+        ] {
+            let payload = serde_json::to_vec(&payload).expect("Failed to convert JSON to vector");
+            // the second packet updates the station that the first packet added
+            for _ in 0..2 {
+                mock.send(payload.clone(), port);
+                timeout(Duration::from_secs(1), receiver.recv())
+                    .await
+                    .expect("Observation with a null value was discarded");
+            }
+        }
+
+        for serial_number in ["ST-1", "AR-1"] {
+            assert_eq!(tempest.get_air_temperature(serial_number), None);
+            assert_eq!(
+                tempest
+                    .get_station_by_sn(serial_number)
+                    .and_then(|station| station.relative_humidity),
+                Some(50.26)
+            );
+        }
+        assert_eq!(tempest.get_precipitation_type("ST-1"), None);
     }
 }
