@@ -1,5 +1,7 @@
-use rtempest::mock::MockSender;
-use rtempest::test_common::*;
+mod common;
+
+use common::mock::MockSender;
+use common::payloads::*;
 use rtempest::{data::EventType, udp::Tempest};
 
 const PORT: u16 = 50222;

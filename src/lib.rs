@@ -19,6 +19,9 @@
 #![cfg_attr(not(test), warn(clippy::print_stdout, clippy::print_stderr))]
 
 pub mod data;
-pub mod mock;
-pub mod test_common;
 pub mod udp;
+
+// the integration tests use the same helpers, so they are in the tests folder
+#[cfg(test)]
+#[path = "../tests/common/mod.rs"]
+mod common;

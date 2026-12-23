@@ -22,6 +22,7 @@
 - **Breaking:** The `listen_udp` functions now return an `io::Result`. They return an error if the port is not available. Before, they caused a panic.
 - **Breaking:** Accept `null` values in `ObservationEvent` and `ObservationAirEvent`. Before, one `null` value discarded the full observation. The accessors now return `Ok(None)` for a `null` value, but `precip_type` returns an error.
 - **Breaking:** The radio and MQTT statistics of a hub are now `u32`. Before, a large value discarded the full hub event.
+- **Breaking:** Remove `mock`, `test_common` and `Inner` from the public API. They were only for tests and internal use.
 
 [Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
 

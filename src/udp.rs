@@ -28,7 +28,7 @@ const CHANNEL_CAPACITY: usize = 256;
 
 /// Inner data structure of `Tempest` containing cached hubs and stations
 #[derive(Clone)]
-pub struct Inner {
+struct Inner {
     hubs_cached: Vec<Hub>,
     stations_cached: Vec<Station>,
 }
@@ -864,8 +864,8 @@ async fn recv_unless_closed(
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::mock::MockSender;
-    use crate::test_common::*;
+    use crate::common::mock::MockSender;
+    use crate::common::payloads::*;
     use serde_json::json;
     use std::time::Duration;
     use tokio::time::timeout;
