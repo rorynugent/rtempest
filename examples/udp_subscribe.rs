@@ -30,6 +30,8 @@ async fn main() -> std::io::Result<()> {
             EventType::HubStatus(event_data) => {
                 println!("{event_data}");
             }
+            // a later version can add event types
+            _ => {}
         }
     }
 

@@ -23,6 +23,10 @@
 - **Breaking:** Accept `null` values in `ObservationEvent` and `ObservationAirEvent`. Before, one `null` value discarded the full observation. The accessors now return `Ok(None)` for a `null` value, but `precip_type` returns an error.
 - **Breaking:** The radio and MQTT statistics of a hub are now `u32`. Before, a large value discarded the full hub event.
 - **Breaking:** Remove `mock`, `test_common` and `Inner` from the public API. They were only for tests and internal use.
+- **Breaking:** The public enums are now `#[non_exhaustive]`. Add a `_` arm to each `match` on these enums.
+- Add `Tempest::builder`. Use it to set the address, the port, the station filter and the cache.
+- Add `Tempest::local_addr`. It returns the address and the port of the listener.
+- `EventError` now implements `std::error::Error`.
 
 [Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
 

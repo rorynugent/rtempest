@@ -42,6 +42,82 @@ impl Inner {
     }
 }
 
+/// Options for a listener. Create one with [`Tempest::builder`].
+///
+/// ```no_run
+/// use rtempest::udp::Tempest;
+///
+/// # async fn example() -> std::io::Result<()> {
+/// let (tempest, mut receiver) = Tempest::builder()
+///     .port(50223)
+///     .stations(["ST-00000512"])
+///     .cache(true)
+///     .listen()
+///     .await?;
+///
+/// while let Some(event) = receiver.recv().await {
+///     println!("{event:?}");
+///     println!("{:?}", tempest.get_air_temperature("ST-00000512"));
+/// }
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Clone, Debug, Default)]
+#[must_use = "a listener only starts when you call `listen`"]
+pub struct TempestBuilder {
+    address: Option<Ipv4Addr>,
+    port: Option<u16>,
+    stations: Option<Vec<String>>,
+    cache: bool,
+}
+
+impl TempestBuilder {
+    /// Listen on this local address. The default is `0.0.0.0`, which is all network interfaces.
+    pub fn address(mut self, address: Ipv4Addr) -> Self {
+        self.address = Some(address);
+        self
+    }
+
+    /// Listen on this port. The default is 50222, which is the port that a Tempest hub sends to.
+    ///
+    /// Use 0 to let the system select a free port, and [`Tempest::local_addr`] to find it.
+    pub fn port(mut self, port: u16) -> Self {
+        self.port = Some(port);
+        self
+    }
+
+    /// Only receive events from these serial numbers. The default is all events.
+    ///
+    /// Hub status events have the serial number of the hub, so add it to receive them. This does not change
+    /// the cache, which keeps the data of all stations and hubs.
+    pub fn stations<I>(mut self, serial_numbers: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<String>,
+    {
+        self.stations = Some(serial_numbers.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Keep the latest data of each station and hub in the [`Tempest`] instance. The default is `false`.
+    ///
+    /// See [`Tempest::listen_udp_with_cache`] for how the cache changes the listener.
+    pub fn cache(mut self, cache: bool) -> Self {
+        self.cache = cache;
+        self
+    }
+
+    /// Start the listener
+    ///
+    /// Without the cache, the `Tempest` instance contains no data. The port stays open until you drop both the
+    /// instance and the receiver.
+    ///
+    /// Returns an error if the port is not available, for example because another listener uses it.
+    pub async fn listen(self) -> io::Result<(Tempest, Receiver<EventType>)> {
+        Tempest::listen_udp_internal(self.address, self.port, self.cache, self.stations).await
+    }
+}
+
 /// Tempest hub and station interface
 #[derive(Clone)]
 pub struct Tempest {
@@ -52,6 +128,16 @@ pub struct Tempest {
 }
 
 impl Tempest {
+    /// Set the address, port, station filter and cache of a listener before it starts
+    pub fn builder() -> TempestBuilder {
+        TempestBuilder::default()
+    }
+
+    /// Returns the local address and port of the listener
+    pub fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.recv.local_addr()
+    }
+
     async fn bind(ip: Option<Ipv4Addr>, port: Option<u16>) -> io::Result<Self> {
         let ip = ip.unwrap_or(Ipv4Addr::new(0, 0, 0, 0));
         let port = port.unwrap_or(DEFAULT_PORT);

@@ -3,6 +3,9 @@ mod common;
 use common::mock::MockSender;
 use common::payloads::*;
 use rtempest::{data::EventType, udp::Tempest};
+use std::net::Ipv4Addr;
+use std::time::Duration;
+use tokio::time::timeout;
 
 const PORT: u16 = 50222;
 
@@ -130,10 +133,63 @@ async fn udp() {
                     return;
                 }
             }
+            event => panic!("Unexpected event: {event:?}"),
         }
     }
 }
 
 fn finished(success: &[bool]) -> bool {
     !success.contains(&false)
+}
+
+#[tokio::test]
+async fn builder_sets_address_port_filter_and_cache() {
+    let (tempest, mut receiver) = Tempest::builder()
+        .address(Ipv4Addr::LOCALHOST)
+        .port(0)
+        .stations(["ST-00000513"])
+        .cache(true)
+        .listen()
+        .await
+        .expect("Unable to listen on a free port");
+    let address = tempest.local_addr().expect("Unable to get the address");
+    assert_eq!(address.ip(), Ipv4Addr::LOCALHOST);
+
+    let mock = MockSender::bind();
+    mock.send(get_station_observation_payload(), address.port());
+    mock.send(get_secondary_station_observation_payload(), address.port());
+
+    // the filter skips the first station
+    let event = timeout(Duration::from_secs(5), receiver.recv())
+        .await
+        .expect("Timed out waiting for the event");
+    let Some(EventType::Observation(event)) = event else {
+        panic!("Expected an observation, got {event:?}");
+    };
+    assert_eq!(event.serial_number(), "ST-00000513");
+
+    // the cache has both stations
+    assert_eq!(tempest.station_count(), 2);
+}
+
+#[tokio::test]
+async fn builder_without_cache_keeps_no_data() {
+    let (tempest, mut receiver) = Tempest::builder()
+        .address(Ipv4Addr::LOCALHOST)
+        .port(0)
+        .listen()
+        .await
+        .expect("Unable to listen on a free port");
+    let port = tempest
+        .local_addr()
+        .expect("Unable to get the address")
+        .port();
+
+    MockSender::bind().send(get_station_observation_payload(), port);
+
+    let event = timeout(Duration::from_secs(5), receiver.recv())
+        .await
+        .expect("Timed out waiting for the event");
+    assert!(event.is_some());
+    assert_eq!(tempest.station_count(), 0);
 }

@@ -6,6 +6,7 @@ use std::fmt;
 
 /// Weather event types
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum EventType {
     Rain(RainStartEvent),
     Lightning(LightningStrikeEvent),
@@ -372,6 +373,7 @@ impl From<DeviceStatusEvent> for Station {
 
 /// Precipitation types
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum PrecipitationType {
     None,
     Rain,
@@ -396,6 +398,7 @@ impl fmt::Display for PrecipitationType {
 
 /// Radio statuses
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum RadioStatus {
     RadioOff,
     RadioOn,
@@ -422,10 +425,26 @@ impl fmt::Display for RadioStatus {
 
 /// Event error codes
 #[derive(Debug, PartialEq)]
+#[non_exhaustive]
 pub enum EventError {
     ParseError,
     UnexpectedValue,
 }
+
+impl fmt::Display for EventError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}",
+            match self {
+                EventError::ParseError => "the event does not contain the value",
+                EventError::UnexpectedValue => "the event contains an unknown value",
+            }
+        )
+    }
+}
+
+impl std::error::Error for EventError {}
 
 /// Deserialize an array, and reject it if it has fewer than `MIN` values
 ///
@@ -1926,5 +1945,12 @@ mod test {
         assert_eq!(hub_status.radio_i2c_error_count(), 0);
         assert_eq!(hub_status.radio_status(), RadioStatus::Unknown);
         assert_eq!(hub_status.radio_network_id(), 0);
+    }
+
+    #[test]
+    fn event_error_is_a_standard_error() {
+        let error: Box<dyn std::error::Error> = EventError::ParseError.into();
+
+        assert_eq!(error.to_string(), "the event does not contain the value");
     }
 }
