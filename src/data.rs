@@ -971,6 +971,9 @@ impl ObservationEvent {
 }
 
 /// Sensor status of a station, from a [`DeviceStatusEvent`]
+///
+/// A station can report that a sensor failed while the sensor still sends correct values. Do not use this
+/// status as the only sign of a failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SensorStatus(u32);
 
@@ -982,7 +985,8 @@ impl SensorStatus {
 
     /// No sensor reports a problem
     ///
-    /// This ignores the power booster and the bits that are for internal use.
+    /// This ignores the power booster and the bits that are for internal use. If this is `false`, the sensors can
+    /// still send correct values. See [`SensorStatus`].
     pub fn is_ok(self) -> bool {
         self.0 & 0b1_1111_1111 == 0
     }
