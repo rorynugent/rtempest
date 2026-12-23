@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Add `Tempest::get_stations` and `Tempest::get_hubs`. They return all stations and hubs in the cache.
+- Add `DeviceStatusEvent::sensor_status`. It shows if a sensor failed, and the status of the power booster.
 
 ## [0.2.0] - 2026-12-22
 

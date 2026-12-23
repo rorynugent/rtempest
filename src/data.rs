@@ -1244,6 +1244,84 @@ impl ObservationEvent {
     }
 }
 
+/// Sensor status of a station, from a [`DeviceStatusEvent`]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SensorStatus(u32);
+
+impl SensorStatus {
+    /// The value from the station, with one bit for each status
+    pub fn bits(self) -> u32 {
+        self.0
+    }
+
+    /// No sensor reports a problem
+    ///
+    /// This ignores the power booster and the bits that are for internal use.
+    pub fn is_ok(self) -> bool {
+        self.0 & 0b1_1111_1111 == 0
+    }
+
+    /// The lightning sensor failed
+    pub fn lightning_failed(self) -> bool {
+        self.0 & 0b0_0000_0001 != 0
+    }
+
+    /// The lightning sensor detects noise
+    pub fn lightning_noise(self) -> bool {
+        self.0 & 0b0_0000_0010 != 0
+    }
+
+    /// The lightning sensor detects a disturber, which is interference that is not lightning
+    pub fn lightning_disturber(self) -> bool {
+        self.0 & 0b0_0000_0100 != 0
+    }
+
+    /// The pressure sensor failed
+    pub fn pressure_failed(self) -> bool {
+        self.0 & 0b0_0000_1000 != 0
+    }
+
+    /// The temperature sensor failed
+    pub fn temperature_failed(self) -> bool {
+        self.0 & 0b0_0001_0000 != 0
+    }
+
+    /// The relative humidity sensor failed
+    pub fn humidity_failed(self) -> bool {
+        self.0 & 0b0_0010_0000 != 0
+    }
+
+    /// The wind sensor failed
+    pub fn wind_failed(self) -> bool {
+        self.0 & 0b0_0100_0000 != 0
+    }
+
+    /// The precipitation sensor failed
+    pub fn precipitation_failed(self) -> bool {
+        self.0 & 0b0_1000_0000 != 0
+    }
+
+    /// The light and UV sensor failed
+    pub fn light_uv_failed(self) -> bool {
+        self.0 & 0b1_0000_0000 != 0
+    }
+
+    /// The station has a power booster
+    pub fn power_booster_detected(self) -> bool {
+        self.0 & 0x0000_0200 != 0
+    }
+
+    /// The power booster is depleted
+    pub fn power_booster_depleted(self) -> bool {
+        self.0 & 0x0000_8000 != 0
+    }
+
+    /// The power booster uses shore power
+    pub fn power_booster_shore_power(self) -> bool {
+        self.0 & 0x0001_0000 != 0
+    }
+}
+
 /// Device status event for a station
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct DeviceStatusEvent {
@@ -1317,6 +1395,11 @@ impl DeviceStatusEvent {
     /// Signal strength (RSSI) of the hub. The API does not give a unit.
     pub fn hub_rssi(&self) -> i16 {
         self.hub_rssi
+    }
+
+    /// Status of the sensors and the power booster
+    pub fn sensor_status(&self) -> SensorStatus {
+        SensorStatus(self.sensor_status)
     }
 
     /// Whether debugging is enabled on the station
@@ -2004,5 +2087,48 @@ mod test {
 
             assert!(error.starts_with(reason), "{error}");
         }
+    }
+
+    #[test]
+    fn sensor_status_flags() {
+        type Flag = fn(SensorStatus) -> bool;
+
+        let status = |bits: u32| {
+            let event: DeviceStatusEvent = serde_json::from_value(serde_json::json!({
+                "serial_number":"ST-1","type":"device_status","hub_sn":"HB-1","timestamp":1,
+                "uptime":1,"voltage":2.5,"firmware_revision":17,"rssi":-17,"hub_rssi":-87,
+                "sensor_status":bits,"debug":0
+            }))
+            .expect("Invalid device status");
+            event.sensor_status()
+        };
+        let flags: [(u32, Flag); 12] = [
+            (0b0_0000_0001, SensorStatus::lightning_failed),
+            (0b0_0000_0010, SensorStatus::lightning_noise),
+            (0b0_0000_0100, SensorStatus::lightning_disturber),
+            (0b0_0000_1000, SensorStatus::pressure_failed),
+            (0b0_0001_0000, SensorStatus::temperature_failed),
+            (0b0_0010_0000, SensorStatus::humidity_failed),
+            (0b0_0100_0000, SensorStatus::wind_failed),
+            (0b0_1000_0000, SensorStatus::precipitation_failed),
+            (0b1_0000_0000, SensorStatus::light_uv_failed),
+            (0x0000_0200, SensorStatus::power_booster_detected),
+            (0x0000_8000, SensorStatus::power_booster_depleted),
+            (0x0001_0000, SensorStatus::power_booster_shore_power),
+        ];
+
+        // each bit sets one flag only
+        for (bit, _) in flags {
+            assert_eq!(status(bit).bits(), bit);
+            for (other, is_set) in flags {
+                assert_eq!(is_set(status(bit)), bit == other, "{bit:#x} {other:#x}");
+            }
+            // the bits from 0x200 are for the power booster, not for sensors
+            assert_eq!(status(bit).is_ok(), bit >= 0x200, "{bit:#x}");
+        }
+
+        assert!(status(0).is_ok());
+        // 0x400 is for internal use
+        assert!(status(0x400).is_ok());
     }
 }
