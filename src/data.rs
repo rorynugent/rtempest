@@ -55,7 +55,7 @@ pub struct Hub {
     pub seq: u32,
     pub fs: Option<Vec<u32>>,
     pub radio_stats: RadioStats,
-    pub mqtt_stats: Vec<u8>,
+    pub mqtt_stats: Vec<u32>,
 }
 
 impl fmt::Display for Hub {
@@ -1295,8 +1295,8 @@ pub struct HubStatusEvent {
     reset_flags: String,
     seq: u32,
     fs: Option<Vec<u32>>,
-    radio_stats: Vec<u16>,
-    mqtt_stats: Vec<u8>,
+    radio_stats: Vec<u32>,
+    mqtt_stats: Vec<u32>,
 }
 
 impl fmt::Display for HubStatusEvent {
@@ -1341,15 +1341,15 @@ impl HubStatusEvent {
         &self.reset_flags
     }
 
-    pub fn radio_version(&self) -> u16 {
+    pub fn radio_version(&self) -> u32 {
         self.radio_stats.first().copied().unwrap_or_default()
     }
 
-    pub fn radio_reboot_count(&self) -> u16 {
+    pub fn radio_reboot_count(&self) -> u32 {
         self.radio_stats.get(1).copied().unwrap_or_default()
     }
 
-    pub fn radio_i2c_error_count(&self) -> u16 {
+    pub fn radio_i2c_error_count(&self) -> u32 {
         self.radio_stats.get(2).copied().unwrap_or_default()
     }
 
@@ -1363,7 +1363,7 @@ impl HubStatusEvent {
         }
     }
 
-    pub fn radio_network_id(&self) -> u16 {
+    pub fn radio_network_id(&self) -> u32 {
         self.radio_stats.get(4).copied().unwrap_or_default()
     }
 }
@@ -1371,11 +1371,11 @@ impl HubStatusEvent {
 /// Radio stats from a hub status event
 #[derive(Debug, Clone)]
 pub struct RadioStats {
-    pub version: u16,
-    pub reboot_count: u16,
-    pub i2c_bus_error_count: u16,
+    pub version: u32,
+    pub reboot_count: u32,
+    pub i2c_bus_error_count: u32,
     pub radio_status: RadioStatus,
-    pub radio_network_id: u16,
+    pub radio_network_id: u32,
 }
 
 #[cfg(test)]

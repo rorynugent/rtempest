@@ -1481,4 +1481,28 @@ mod test {
         }
         assert_eq!(tempest.get_precipitation_type("ST-1"), None);
     }
+
+    #[tokio::test]
+    async fn large_hub_stats_do_not_discard_hub_status() {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+
+        let payload = json!({
+            "serial_number": "HB-1", "type": "hub_status", "firmware_revision": "35",
+            "uptime": 1670133, "rssi": -62, "timestamp": 1495724691, "reset_flags": "POR", "seq": 48,
+            "fs": [1, 0, 15675411, 524288],
+            "radio_stats": [2, 70000, 0, 3, 2839],
+            "mqtt_stats": [300, 0]
+        });
+        mock.send(
+            serde_json::to_vec(&payload).expect("Failed to convert JSON to vector"),
+            port,
+        );
+        timeout(Duration::from_secs(1), receiver.recv())
+            .await
+            .expect("Hub status with large values was discarded");
+
+        let hub = tempest.get_hub_by_sn("HB-1").expect("Hub was not cached");
+        assert_eq!(hub.radio_stats.reboot_count, 70000);
+        assert_eq!(hub.mqtt_stats, vec![300, 0]);
+    }
 }

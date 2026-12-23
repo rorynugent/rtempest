@@ -21,6 +21,7 @@
   - `Tempest::get_rain_prev_min` is now `get_rain_amount_prev_min`.
 - **Breaking:** The `listen_udp` functions now return an `io::Result`. They return an error if the port is not available. Before, they caused a panic.
 - **Breaking:** Accept `null` values in `ObservationEvent` and `ObservationAirEvent`. Before, one `null` value discarded the full observation. The accessors now return `Ok(None)` for a `null` value, but `precip_type` returns an error.
+- **Breaking:** The radio and MQTT statistics of a hub are now `u32`. Before, a large value discarded the full hub event.
 
 [Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
 
