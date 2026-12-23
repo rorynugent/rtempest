@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-22
+
 - Add `Tempest::get_stations` and `Tempest::get_hubs`. They return all stations and hubs in the cache.
 - Add `DeviceStatusEvent::sensor_status`. It shows if a sensor failed, and the status of the power booster.
 - Add the requirements to the README.
@@ -52,7 +54,8 @@
 - Update Cargo.toml
 - Clippy fixes from toolchain update
 
-[Unreleased]: https://github.com/rorynugent/rtempest/compare/0.2.0...HEAD
+[Unreleased]: https://github.com/rorynugent/rtempest/compare/0.2.1...HEAD
+[0.2.1]: https://github.com/rorynugent/rtempest/compare/0.2.0...0.2.1
 [0.2.0]: https://github.com/rorynugent/rtempest/compare/0.1.2...0.2.0
 [0.1.2]: https://github.com/rorynugent/rtempest/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/rorynugent/rtempest/compare/1a31c4dad9c4dc5c3c54730cdbd554b718b8d225...0.1.1
