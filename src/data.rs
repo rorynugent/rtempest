@@ -2,6 +2,7 @@
 
 use log::debug;
 use serde::{Deserialize, Deserializer, Serialize, de::Error};
+use serde_json::Value;
 use std::fmt;
 
 /// Weather event types
@@ -16,6 +17,45 @@ pub enum EventType {
     Sky(ObservationSkyEvent),
     DeviceStatus(DeviceStatusEvent),
     HubStatus(HubStatusEvent),
+}
+
+impl EventType {
+    /// Parse a UDP packet. The error describes why the packet is not a valid event.
+    pub(crate) fn parse(packet: &[u8]) -> Result<Self, String> {
+        let json: Value =
+            serde_json::from_slice(packet).map_err(|e| format!("it is not valid JSON: {e}"))?;
+
+        let Some(event_type) = json["type"].as_str().map(str::to_string) else {
+            return Err("it has no event type".to_string());
+        };
+
+        match event_type.as_str() {
+            "obs_st" => serde_json::from_value(json).map(Self::Observation),
+            "obs_air" => serde_json::from_value(json).map(Self::Air),
+            "obs_sky" => serde_json::from_value(json).map(Self::Sky),
+            "hub_status" => serde_json::from_value(json).map(Self::HubStatus),
+            "rapid_wind" => serde_json::from_value(json).map(Self::RapidWind),
+            "evt_precip" => serde_json::from_value(json).map(Self::Rain),
+            "evt_strike" => serde_json::from_value(json).map(Self::Lightning),
+            "device_status" => serde_json::from_value(json).map(Self::DeviceStatus),
+            _ => return Err(format!("the event type {event_type:?} is unknown")),
+        }
+        .map_err(|e| format!("the {event_type} event is invalid: {e}"))
+    }
+
+    /// Serial number of the station or hub that sent the event
+    pub fn serial_number(&self) -> &str {
+        match self {
+            Self::Rain(event) => event.serial_number(),
+            Self::Lightning(event) => event.serial_number(),
+            Self::RapidWind(event) => event.serial_number(),
+            Self::Observation(event) => event.serial_number(),
+            Self::Air(event) => event.serial_number(),
+            Self::Sky(event) => event.serial_number(),
+            Self::DeviceStatus(event) => event.serial_number(),
+            Self::HubStatus(event) => event.serial_number(),
+        }
+    }
 }
 
 impl From<HubStatusEvent> for Hub {
@@ -79,7 +119,7 @@ impl fmt::Display for Hub {
 }
 
 /// General cached station information
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Station {
     // general station info
     pub hub_sn: String,
@@ -112,262 +152,154 @@ pub struct Station {
     pub device_status: Option<DeviceStatusEvent>,
 }
 
+impl Station {
+    /// Update the station with the values of an `ObservationEvent`
+    pub(crate) fn update_observation(&mut self, event: ObservationEvent) {
+        self.hub_sn = event.hub_sn().to_string();
+        self.serial_number = event.serial_number().to_string();
+        self.firmware_revision = Some(event.firmware_revision());
+        self.battery_voltage = event.battery_voltage().ok().flatten();
+        self.air_temperature = event.air_temperature().ok().flatten();
+        self.station_pressure = event.station_pressure().ok().flatten();
+        self.relative_humidity = event.relative_humidity().ok().flatten();
+        self.lightning_strike_count = event.lightning_strike_count().ok().flatten();
+        self.lightning_strike_avg_distance = event.lightning_avg_distance().ok().flatten();
+        self.illuminance = event.illuminance().ok().flatten();
+        self.uv = event.uv().ok().flatten();
+        self.rain_amount_prev_minute = event.rain_amount_prev_min().ok().flatten();
+        self.wind_lull = event.wind_lull().ok().flatten();
+        self.wind_avg = event.wind_avg().ok().flatten();
+        self.wind_gust = event.wind_gust().ok().flatten();
+        self.wind_direction = event.wind_direction().ok().flatten();
+        self.solar_radiation = event.solar_radiation().ok().flatten();
+        self.precipitation_type = event.precip_type().ok();
+        self.observation = Some(event);
+    }
+
+    /// Update the station with the values of an `ObservationAirEvent`
+    pub(crate) fn update_air(&mut self, event: ObservationAirEvent) {
+        self.hub_sn = event.hub_sn().to_string();
+        self.serial_number = event.serial_number().to_string();
+        self.firmware_revision = Some(event.firmware_revision());
+        self.battery_voltage = event.battery_voltage().ok().flatten();
+        self.air_temperature = event.air_temperature().ok().flatten();
+        self.station_pressure = event.station_pressure().ok().flatten();
+        self.relative_humidity = event.relative_humidity().ok().flatten();
+        self.lightning_strike_count = event.lightning_strike_count().ok().flatten();
+        self.lightning_strike_avg_distance = event.lightning_avg_distance().ok().flatten();
+        self.air_event = Some(event);
+    }
+
+    /// Update the station with the values of an `ObservationSkyEvent`
+    pub(crate) fn update_sky(&mut self, event: ObservationSkyEvent) {
+        self.hub_sn = event.hub_sn().to_string();
+        self.serial_number = event.serial_number().to_string();
+        self.firmware_revision = Some(event.firmware_revision());
+        self.battery_voltage = event.battery_voltage().ok().flatten();
+        self.illuminance = event.illuminance().ok().flatten();
+        self.uv = event.uv().ok().flatten();
+        self.rain_amount_prev_minute = event.rain_amount_prev_min().ok().flatten();
+        self.wind_lull = event.wind_lull().ok().flatten();
+        self.wind_avg = event.wind_avg().ok().flatten();
+        self.wind_gust = event.wind_gust().ok().flatten();
+        self.wind_direction = event.wind_direction().ok().flatten();
+        self.solar_radiation = event.solar_radiation().ok().flatten();
+        self.precipitation_type = event.precip_type().ok();
+        self.sky_event = Some(event);
+    }
+
+    /// Update the station with the values of a `RapidWindEvent`
+    pub(crate) fn update_wind(&mut self, event: RapidWindEvent) {
+        self.hub_sn = event.hub_sn().to_string();
+        self.serial_number = event.serial_number().to_string();
+        self.wind_event = Some(event);
+    }
+
+    /// Update the station with the values of a `RainStartEvent`
+    pub(crate) fn update_rain(&mut self, event: RainStartEvent) {
+        self.hub_sn = event.hub_sn().to_string();
+        self.serial_number = event.serial_number().to_string();
+        self.prev_rain_timestamp = Some(event.timestamp());
+        self.rain_event = Some(event);
+    }
+
+    /// Update the station with the values of a `LightningStrikeEvent`
+    pub(crate) fn update_lightning(&mut self, event: LightningStrikeEvent) {
+        self.hub_sn = event.hub_sn().to_string();
+        self.serial_number = event.serial_number().to_string();
+        self.lightning_event = Some(event);
+    }
+
+    /// Update the station with the values of a `DeviceStatusEvent`
+    pub(crate) fn update_device_status(&mut self, event: DeviceStatusEvent) {
+        self.hub_sn = event.hub_sn().to_string();
+        self.serial_number = event.serial_number().to_string();
+        self.firmware_revision = Some(event.firmware_revision());
+        self.battery_voltage = Some(event.battery_voltage());
+        self.device_status = Some(event);
+    }
+}
+
 impl From<ObservationEvent> for Station {
     /// Returns a `Station` created from an `ObservationEvent`
     fn from(event: ObservationEvent) -> Self {
-        Self {
-            // general station info
-            hub_sn: event.hub_sn().to_string(),
-            firmware_revision: Some(event.firmware_revision()),
-            serial_number: event.serial_number().to_string(),
-            battery_voltage: event.battery_voltage().ok().flatten(),
-            // common weather data
-            air_temperature: event.air_temperature().ok().flatten(),
-            station_pressure: event.station_pressure().ok().flatten(),
-            relative_humidity: event.relative_humidity().ok().flatten(),
-            lightning_strike_count: event.lightning_strike_count().ok().flatten(),
-            lightning_strike_avg_distance: event.lightning_avg_distance().ok().flatten(),
-            illuminance: event.illuminance().ok().flatten(),
-            uv: event.uv().ok().flatten(),
-            rain_amount_prev_minute: event.rain_amount_prev_min().ok().flatten(),
-            prev_rain_timestamp: None,
-            wind_lull: event.wind_lull().ok().flatten(),
-            wind_avg: event.wind_avg().ok().flatten(),
-            wind_gust: event.wind_gust().ok().flatten(),
-            wind_direction: event.wind_direction().ok().flatten(),
-            solar_radiation: event.solar_radiation().ok().flatten(),
-            precipitation_type: event.precip_type().ok(),
-            // events
-            observation: Some(event),
-            wind_event: None,
-            rain_event: None,
-            lightning_event: None,
-            air_event: None,
-            sky_event: None,
-            device_status: None,
-        }
+        let mut station = Self::default();
+        station.update_observation(event);
+        station
     }
 }
 
 impl From<RapidWindEvent> for Station {
     /// Returns a `Station` created from a `RapidWindEvent`
     fn from(event: RapidWindEvent) -> Self {
-        Self {
-            // general station info
-            hub_sn: event.hub_sn().to_string(),
-            firmware_revision: None,
-            serial_number: event.serial_number().to_string(),
-            battery_voltage: None,
-            // common weather data
-            air_temperature: None,
-            station_pressure: None,
-            relative_humidity: None,
-            lightning_strike_count: None,
-            lightning_strike_avg_distance: None,
-            illuminance: None,
-            uv: None,
-            rain_amount_prev_minute: None,
-            prev_rain_timestamp: None,
-            wind_lull: None,
-            wind_avg: None,
-            wind_gust: None,
-            wind_direction: None,
-            solar_radiation: None,
-            precipitation_type: None,
-            // events
-            observation: None,
-            wind_event: Some(event),
-            rain_event: None,
-            lightning_event: None,
-            air_event: None,
-            sky_event: None,
-            device_status: None,
-        }
+        let mut station = Self::default();
+        station.update_wind(event);
+        station
     }
 }
 
 impl From<RainStartEvent> for Station {
     /// Returns a `Station` created from a `RainStartEvent`
     fn from(event: RainStartEvent) -> Self {
-        Self {
-            // general station info
-            hub_sn: event.hub_sn().to_string(),
-            firmware_revision: None,
-            serial_number: event.serial_number().to_string(),
-            battery_voltage: None,
-            // common weather data
-            air_temperature: None,
-            station_pressure: None,
-            relative_humidity: None,
-            lightning_strike_count: None,
-            lightning_strike_avg_distance: None,
-            illuminance: None,
-            uv: None,
-            rain_amount_prev_minute: None,
-            prev_rain_timestamp: Some(event.timestamp()),
-            wind_lull: None,
-            wind_avg: None,
-            wind_gust: None,
-            wind_direction: None,
-            solar_radiation: None,
-            precipitation_type: None,
-            // events
-            observation: None,
-            wind_event: None,
-            rain_event: Some(event),
-            lightning_event: None,
-            air_event: None,
-            sky_event: None,
-            device_status: None,
-        }
+        let mut station = Self::default();
+        station.update_rain(event);
+        station
     }
 }
 
 impl From<LightningStrikeEvent> for Station {
     /// Returns a `Station` created from a `LightningStrikeEvent`
     fn from(event: LightningStrikeEvent) -> Self {
-        Self {
-            // general station info
-            hub_sn: event.hub_sn().to_string(),
-            firmware_revision: None,
-            serial_number: event.serial_number().to_string(),
-            battery_voltage: None,
-            // common weather data
-            air_temperature: None,
-            station_pressure: None,
-            relative_humidity: None,
-            lightning_strike_count: None,
-            lightning_strike_avg_distance: None,
-            illuminance: None,
-            uv: None,
-            rain_amount_prev_minute: None,
-            prev_rain_timestamp: None,
-            wind_lull: None,
-            wind_avg: None,
-            wind_gust: None,
-            wind_direction: None,
-            solar_radiation: None,
-            precipitation_type: None,
-            // events
-            observation: None,
-            wind_event: None,
-            rain_event: None,
-            lightning_event: Some(event),
-            air_event: None,
-            sky_event: None,
-            device_status: None,
-        }
+        let mut station = Self::default();
+        station.update_lightning(event);
+        station
     }
 }
 
 impl From<ObservationAirEvent> for Station {
     /// Returns a `Station` created from an `ObservationAirEvent`
     fn from(event: ObservationAirEvent) -> Self {
-        Self {
-            // general station info
-            hub_sn: event.hub_sn().to_string(),
-            firmware_revision: Some(event.firmware_revision()),
-            serial_number: event.serial_number().to_string(),
-            battery_voltage: event.battery_voltage().ok().flatten(),
-            // common weather data
-            air_temperature: event.air_temperature().ok().flatten(),
-            station_pressure: event.station_pressure().ok().flatten(),
-            relative_humidity: event.relative_humidity().ok().flatten(),
-            lightning_strike_count: event.lightning_strike_count().ok().flatten(),
-            lightning_strike_avg_distance: event.lightning_avg_distance().ok().flatten(),
-            illuminance: None,
-            uv: None,
-            rain_amount_prev_minute: None,
-            prev_rain_timestamp: None,
-            wind_lull: None,
-            wind_avg: None,
-            wind_gust: None,
-            wind_direction: None,
-            solar_radiation: None,
-            precipitation_type: None,
-            // events
-            observation: None,
-            wind_event: None,
-            rain_event: None,
-            lightning_event: None,
-            air_event: Some(event),
-            sky_event: None,
-            device_status: None,
-        }
+        let mut station = Self::default();
+        station.update_air(event);
+        station
     }
 }
 
 impl From<ObservationSkyEvent> for Station {
     /// Returns a `Station` created from an `ObservationSkyEvent`
     fn from(event: ObservationSkyEvent) -> Self {
-        Self {
-            // general station info
-            hub_sn: event.hub_sn().to_string(),
-            firmware_revision: Some(event.firmware_revision()),
-            serial_number: event.serial_number().to_string(),
-            battery_voltage: event.battery_voltage().ok().unwrap_or_default(),
-            // common weather data
-            air_temperature: None,
-            station_pressure: None,
-            relative_humidity: None,
-            lightning_strike_count: None,
-            lightning_strike_avg_distance: None,
-            illuminance: event.illuminance().unwrap_or_default(),
-            uv: event.uv().ok().unwrap_or_default(),
-            rain_amount_prev_minute: event.rain_amount_prev_min().ok().unwrap_or_default(),
-            prev_rain_timestamp: None,
-            wind_lull: event.wind_lull().ok().unwrap_or_default(),
-            wind_avg: event.wind_avg().ok().unwrap_or_default(),
-            wind_gust: event.wind_gust().ok().unwrap_or_default(),
-            wind_direction: event.wind_direction().ok().unwrap_or_default(),
-            solar_radiation: event.solar_radiation().ok().unwrap_or_default(),
-            precipitation_type: event.precip_type().ok(),
-            // events
-            observation: None,
-            wind_event: None,
-            rain_event: None,
-            lightning_event: None,
-            air_event: None,
-            sky_event: Some(event),
-            device_status: None,
-        }
+        let mut station = Self::default();
+        station.update_sky(event);
+        station
     }
 }
 
 impl From<DeviceStatusEvent> for Station {
     /// Returns a `Station` created from a `DeviceStatusEvent`
     fn from(event: DeviceStatusEvent) -> Self {
-        Self {
-            // general station info
-            hub_sn: event.hub_sn().to_string(),
-            firmware_revision: Some(event.firmware_revision()),
-            serial_number: event.serial_number().to_string(),
-            battery_voltage: Some(event.battery_voltage()),
-            // common weather data
-            air_temperature: None,
-            station_pressure: None,
-            relative_humidity: None,
-            lightning_strike_count: None,
-            lightning_strike_avg_distance: None,
-            illuminance: None,
-            uv: None,
-            rain_amount_prev_minute: None,
-            prev_rain_timestamp: None,
-            wind_lull: None,
-            wind_avg: None,
-            wind_gust: None,
-            wind_direction: None,
-            solar_radiation: None,
-            precipitation_type: None,
-            // events
-            observation: None,
-            wind_event: None,
-            rain_event: None,
-            lightning_event: None,
-            air_event: None,
-            sky_event: None,
-            device_status: Some(event),
-        }
+        let mut station = Self::default();
+        station.update_device_status(event);
+        station
     }
 }
 
@@ -1952,5 +1884,23 @@ mod test {
         let error: Box<dyn std::error::Error> = EventError::ParseError.into();
 
         assert_eq!(error.to_string(), "the event does not contain the value");
+    }
+
+    #[test]
+    fn invalid_packets_are_described() {
+        for (packet, reason) in [
+            ("not json", "it is not valid JSON"),
+            ("{}", "it has no event type"),
+            ("[1, 2]", "it has no event type"),
+            (r#"{"type":"new"}"#, r#"the event type "new" is unknown"#),
+            (
+                r#"{"type":"evt_precip"}"#,
+                "the evt_precip event is invalid",
+            ),
+        ] {
+            let error = EventType::parse(packet.as_bytes()).expect_err("Packet was accepted");
+
+            assert!(error.starts_with(reason), "{error}");
+        }
     }
 }
