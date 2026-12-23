@@ -1,8 +1,8 @@
 use rtempest::{data::EventType, udp::Tempest};
 
 #[tokio::main]
-async fn main() {
-    let mut receiver = Tempest::listen_udp_subscribe(vec!["ST-00084233"]).await;
+async fn main() -> std::io::Result<()> {
+    let mut receiver = Tempest::listen_udp_subscribe(vec!["ST-00084233"]).await?;
 
     while let Some(event) = receiver.recv().await {
         match &event {
@@ -34,4 +34,6 @@ async fn main() {
     }
 
     eprintln!("Channel closed");
+
+    Ok(())
 }

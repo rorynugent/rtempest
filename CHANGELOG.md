@@ -17,6 +17,7 @@
   - `Tempest::get_lux` is now `get_illuminance`.
   - `Tempest::get_lightning_count` is now `get_lightning_strike_count`.
   - `Tempest::get_rain_prev_min` is now `get_rain_amount_prev_min`.
+- **Breaking:** The `listen_udp` functions now return an `io::Result`. They return an error if the port is not available. Before, they caused a panic.
 
 [Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
 

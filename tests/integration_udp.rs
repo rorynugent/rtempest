@@ -7,7 +7,9 @@ const PORT: u16 = 50222;
 #[tokio::test]
 async fn udp() {
     let mock = MockSender::bind();
-    let mut receiver = Tempest::listen_udp().await;
+    let mut receiver = Tempest::listen_udp()
+        .await
+        .expect("Unable to listen on the default port");
 
     mock.send(get_rain_payload(), PORT);
     mock.send(get_lightning_payload(), PORT);

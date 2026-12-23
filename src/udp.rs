@@ -52,19 +52,16 @@ pub struct Tempest {
 }
 
 impl Tempest {
-    async fn bind(ip: Option<Ipv4Addr>, port: Option<u16>) -> Self {
+    async fn bind(ip: Option<Ipv4Addr>, port: Option<u16>) -> io::Result<Self> {
         let ip = ip.unwrap_or(Ipv4Addr::new(0, 0, 0, 0));
         let port = port.unwrap_or(DEFAULT_PORT);
 
-        let sock = UdpSocket::bind(format!("{ip}:{port}"))
-            .await
-            .expect("Error binding to socket");
-        let arc_socket = Arc::new(sock);
+        let sock = UdpSocket::bind((ip, port)).await?;
 
-        Self {
-            recv: arc_socket,
+        Ok(Self {
+            recv: Arc::new(sock),
             inner: Arc::new(RwLock::new(Inner::new())),
-        }
+        })
     }
 
     /// Grabs the shared read lock of the inner
@@ -563,9 +560,11 @@ impl Tempest {
     /// Returns a Tokio receiver containing a weather event as an `EventType`.
     /// The `Tempest` instance is disregarded in this use case.
     /// The listener stops when the receiver is dropped.
-    pub async fn listen_udp() -> Receiver<EventType> {
-        let (_, rx) = Tempest::listen_udp_internal(None, None, false, None).await;
-        rx
+    ///
+    /// Returns an error if the port is not available, for example because another listener uses it.
+    pub async fn listen_udp() -> io::Result<Receiver<EventType>> {
+        let (_, rx) = Tempest::listen_udp_internal(None, None, false, None).await?;
+        Ok(rx)
     }
 
     /// Listen to UDP packets sent from the WeatherFlow Tempest hub and cache data about hubs and stations reporting events
@@ -578,7 +577,9 @@ impl Tempest {
     /// The cache still updates if the receiver is dropped. The listener stops after the receiver and every
     /// clone of the `Tempest` instance are dropped. If a `Tempest` instance is dropped last, the listener stops
     /// when the next packet arrives.
-    pub async fn listen_udp_with_cache() -> (Tempest, Receiver<EventType>) {
+    ///
+    /// Returns an error if the port is not available, for example because another listener uses it.
+    pub async fn listen_udp_with_cache() -> io::Result<(Tempest, Receiver<EventType>)> {
         Tempest::listen_udp_internal(None, None, true, None).await
     }
 
@@ -587,14 +588,18 @@ impl Tempest {
     /// Returns a Tokio receiver accepting weather events as an `EventType`.
     /// The `Tempest` instance is disregarded in this use case.
     /// The listener stops when the receiver is dropped.
-    pub async fn listen_udp_subscribe(station_filter: Vec<&str>) -> Receiver<EventType> {
+    ///
+    /// Returns an error if the port is not available, for example because another listener uses it.
+    pub async fn listen_udp_subscribe(
+        station_filter: Vec<&str>,
+    ) -> io::Result<Receiver<EventType>> {
         let station_filter = station_filter
             .iter()
             .map(|&station| station.to_string())
             .collect();
 
-        let (_, rx) = Tempest::listen_udp_internal(None, None, false, Some(station_filter)).await;
-        rx
+        let (_, rx) = Tempest::listen_udp_internal(None, None, false, Some(station_filter)).await?;
+        Ok(rx)
     }
 
     /// Internal function used for parsing UDP packets containing JSON weather data.
@@ -614,8 +619,8 @@ impl Tempest {
         port: Option<u16>,
         caching: bool,
         station_filter: Option<Vec<String>>,
-    ) -> (Tempest, Receiver<EventType>) {
-        let mut tempest = Tempest::bind(address, port).await;
+    ) -> io::Result<(Tempest, Receiver<EventType>)> {
+        let mut tempest = Tempest::bind(address, port).await?;
         let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
 
         let tempest_clone: Tempest = tempest.clone();
@@ -808,7 +813,7 @@ impl Tempest {
             }
         });
 
-        (tempest_clone, rx)
+        Ok((tempest_clone, rx))
     }
 }
 
@@ -866,7 +871,8 @@ mod test {
 
         let (tempest, receiver) =
             Tempest::listen_udp_internal(Some(Ipv4Addr::new(127, 0, 0, 1)), Some(0), caching, None)
-                .await;
+                .await
+                .expect("Unable to bind to a free port");
 
         let port: u16 = tempest
             .recv
@@ -1423,5 +1429,18 @@ mod test {
         assert!(is_wanted(&None, "ST-3"));
         assert!(is_wanted(&filter, "ST-2"));
         assert!(!is_wanted(&filter, "ST-3"));
+    }
+
+    #[tokio::test]
+    async fn port_in_use_returns_error() {
+        let (_mock, _tempest, _receiver, port) = test_setup(false).await;
+
+        let result =
+            Tempest::listen_udp_internal(Some(Ipv4Addr::LOCALHOST), Some(port), false, None).await;
+
+        assert_eq!(
+            result.err().map(|e| e.kind()),
+            Some(io::ErrorKind::AddrInUse)
+        );
     }
 }
