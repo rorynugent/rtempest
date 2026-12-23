@@ -25,6 +25,11 @@ const DEFAULT_BUFFER_SIZE: usize = 4096;
 /// This is large enough to hold a burst of packets that arrives before the receiver gets to run.
 const CHANNEL_CAPACITY: usize = 256;
 
+/// Maximum number of stations, and of hubs, in the cache
+///
+/// Any device on the network can send packets with new serial numbers, so the cache needs a limit.
+const MAX_CACHED: usize = 256;
+
 /// Inner data structure of `Tempest` containing cached hubs and stations
 #[derive(Clone)]
 struct Inner {
@@ -42,46 +47,62 @@ impl Inner {
 
     /// Store the data of an event
     fn update(&mut self, event: EventType) {
+        if let EventType::HubStatus(event) = event {
+            self.update_hub(event.into());
+            return;
+        }
+
+        let Some(station) = self.station(event.serial_number()) else {
+            warn!("Not caching a new station because the cache is full");
+            return;
+        };
+
         match event {
-            EventType::HubStatus(event) => self.update_hub(event.into()),
-            EventType::Observation(event) => self
-                .station(event.serial_number())
-                .update_observation(event),
-            EventType::Air(event) => self.station(event.serial_number()).update_air(event),
-            EventType::Sky(event) => self.station(event.serial_number()).update_sky(event),
-            EventType::RapidWind(event) => self.station(event.serial_number()).update_wind(event),
-            EventType::Rain(event) => self.station(event.serial_number()).update_rain(event),
-            EventType::Lightning(event) => {
-                self.station(event.serial_number()).update_lightning(event)
-            }
-            EventType::DeviceStatus(event) => self
-                .station(event.serial_number())
-                .update_device_status(event),
+            EventType::Observation(event) => station.update_observation(event),
+            EventType::Air(event) => station.update_air(event),
+            EventType::Sky(event) => station.update_sky(event),
+            EventType::RapidWind(event) => station.update_wind(event),
+            EventType::Rain(event) => station.update_rain(event),
+            EventType::Lightning(event) => station.update_lightning(event),
+            EventType::DeviceStatus(event) => station.update_device_status(event),
+            // handled above
+            EventType::HubStatus(_) => {}
         }
     }
 
     /// Get the station with this serial number, and add it first if it is new
-    fn station(&mut self, serial_number: &str) -> &mut Station {
+    ///
+    /// Returns `None` if the station is new and the cache is full.
+    fn station(&mut self, serial_number: &str) -> Option<&mut Station> {
         let index = self
             .stations_cached
             .iter()
-            .position(|station| station.serial_number == serial_number)
-            .unwrap_or_else(|| {
-                self.stations_cached.push(Station::default());
-                self.stations_cached.len() - 1
-            });
+            .position(|station| station.serial_number == serial_number);
 
-        &mut self.stations_cached[index]
+        if index.is_none() {
+            if self.stations_cached.len() >= MAX_CACHED {
+                return None;
+            }
+            self.stations_cached.push(Station::default());
+        }
+
+        match index {
+            Some(index) => self.stations_cached.get_mut(index),
+            None => self.stations_cached.last_mut(),
+        }
     }
 
-    /// Replace the hub with the same serial number, or add it if it is new
+    /// Replace the hub with the same serial number, or add it if it is new and the cache is not full
     fn update_hub(&mut self, hub: Hub) {
+        let is_full = self.hubs_cached.len() >= MAX_CACHED;
+
         match self
             .hubs_cached
             .iter_mut()
             .find(|cached| cached.serial_number == hub.serial_number)
         {
             Some(cached) => *cached = hub,
+            None if is_full => warn!("Not caching a new hub because the cache is full"),
             None => self.hubs_cached.push(hub),
         }
     }
@@ -145,6 +166,9 @@ impl TempestBuilder {
     }
 
     /// Keep the latest data of each station and hub in the [`Tempest`] instance. The default is `false`.
+    ///
+    /// The cache holds a maximum of 256 stations and 256 hubs. When it is full, it ignores new serial numbers
+    /// and continues to update the known ones. The receiver still gets all events.
     ///
     /// See [`Tempest::listen_udp_with_cache`] for how the cache changes the listener.
     pub fn cache(mut self, cache: bool) -> Self {
@@ -1325,6 +1349,40 @@ mod test {
             }
 
             assert_eq!(stations[0], stations[1]);
+        }
+    }
+
+    #[test]
+    fn a_full_cache_ignores_new_serial_numbers() {
+        let station = |sn: usize, timestamp: u64| json!({"serial_number":format!("ST-{sn}"),"type":"evt_precip","hub_sn":"HB-1","evt":[timestamp]});
+        let hub = |sn: usize, uptime: u64| {
+            json!({"serial_number":format!("HB-{sn}"),"type":"hub_status","firmware_revision":"35",
+                "uptime":uptime,"rssi":-62,"timestamp":1,"reset_flags":"POR","seq":1,
+                "radio_stats":[2, 1, 0, 3, 2839],"mqtt_stats":[1, 0]})
+        };
+        let mut inner = Inner::new();
+        let mut update = |payload: serde_json::Value| {
+            inner.update(EventType::parse(payload.to_string().as_bytes()).expect("Invalid packet"));
+        };
+
+        // fill the cache, and then send one more station and hub
+        for sn in 0..=MAX_CACHED {
+            update(station(sn, 1));
+            update(hub(sn, 1));
+        }
+        // the first and the last known device still get updates
+        for sn in [0, MAX_CACHED - 1] {
+            update(station(sn, 2));
+            update(hub(sn, 2));
+        }
+
+        let (stations, hubs) = (&inner.stations_cached, &inner.hubs_cached);
+        assert_eq!((stations.len(), hubs.len()), (MAX_CACHED, MAX_CACHED));
+        for index in [0, MAX_CACHED - 1] {
+            assert_eq!(stations[index].serial_number, format!("ST-{index}"));
+            assert_eq!(stations[index].prev_rain_timestamp, Some(2));
+            assert_eq!(hubs[index].serial_number, format!("HB-{index}"));
+            assert_eq!(hubs[index].uptime, 2);
         }
     }
 }

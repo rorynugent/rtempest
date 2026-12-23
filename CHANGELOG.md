@@ -8,6 +8,7 @@
 - Fix the hub serial number of a station that the cache adds from a rain event. It was the serial number of the station.
 - Fix the radio status of a cached hub. An unknown status is now `Unknown`, not `RadioOff` or `RadioActive`.
 - Update each cached station and hub in one step. Before, the application could read old and new values together.
+- Limit the cache to 256 stations and 256 hubs. When the cache is full, it ignores new serial numbers and continues to update the known ones.
 - Do not print to the terminal. The crate now sends its messages to the `log` crate.
 - Stop the listener and release the port when no code uses the data.
 - Update the cache even if the application does not read the receiver. With the cache on, the receiver holds a maximum of 256 unread events. When it is full, the listener discards new events.
