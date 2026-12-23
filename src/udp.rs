@@ -247,6 +247,18 @@ impl Tempest {
         self.read_inner().hubs_cached.len()
     }
 
+    /// Retrieve all stations from the cache
+    ///
+    /// Use this to find the serial numbers of your stations.
+    pub fn get_stations(&self) -> Vec<Station> {
+        self.read_inner().stations_cached.clone()
+    }
+
+    /// Retrieve all hubs from the cache
+    pub fn get_hubs(&self) -> Vec<Hub> {
+        self.read_inner().hubs_cached.clone()
+    }
+
     /// Retrieve a hub from the cache based on the provided serial number
     ///
     /// Returns Some(Hub) if the hub is present in the cache, otherwise None
@@ -1436,5 +1448,37 @@ mod test {
             .await
             .expect("The listener did not stop");
         assert!(event.is_none());
+    }
+
+    #[tokio::test]
+    async fn get_all_stations_and_hubs() {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+        assert!(tempest.get_stations().is_empty());
+        assert!(tempest.get_hubs().is_empty());
+
+        for payload in [
+            get_station_observation_payload(),
+            get_secondary_station_observation_payload(),
+            get_hub_payload(),
+        ] {
+            mock.send(payload, port);
+            timeout(Duration::from_secs(5), receiver.recv())
+                .await
+                .expect("Timed out waiting for the event");
+        }
+
+        let stations: Vec<_> = tempest
+            .get_stations()
+            .into_iter()
+            .map(|station| station.serial_number)
+            .collect();
+        assert_eq!(stations, ["ST-00000512", "ST-00000513"]);
+
+        let hubs: Vec<_> = tempest
+            .get_hubs()
+            .into_iter()
+            .map(|hub| hub.serial_number)
+            .collect();
+        assert_eq!(hubs, ["HB-00013030"]);
     }
 }
