@@ -5,6 +5,8 @@
 - Fix the first cached observation from a station. The wind average, wind direction, lightning count and lightning distance were incorrect.
 - Fix a panic that stopped the listener. A packet with too few values caused the panic.
 - Fix `get_prev_rain_start`. It returned `None` if the station was already in the cache.
+- Fix the hub serial number of a station that the cache adds from a rain event. It was the serial number of the station.
+- Fix the radio status of a cached hub. An unknown status is now `Unknown`, not `RadioOff` or `RadioActive`.
 - Do not print to the terminal. The crate now sends its messages to the `log` crate.
 - Stop the listener and release the port when no code uses the data.
 - Update the cache even if the application does not read the receiver. With the cache on, the receiver holds a maximum of 256 unread events. When it is full, the listener discards new events.

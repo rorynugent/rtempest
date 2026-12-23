@@ -20,6 +20,14 @@ pub enum EventType {
 impl From<HubStatusEvent> for Hub {
     /// Returns a `Hub` created from `HubStatusEvent`
     fn from(evt: HubStatusEvent) -> Self {
+        let radio_stats = RadioStats {
+            version: evt.radio_version(),
+            reboot_count: evt.radio_reboot_count(),
+            i2c_bus_error_count: evt.radio_i2c_error_count(),
+            radio_status: evt.radio_status(),
+            radio_network_id: evt.radio_network_id(),
+        };
+
         Self {
             serial_number: evt.serial_number,
             firmware_revision: evt.firmware_revision,
@@ -29,19 +37,7 @@ impl From<HubStatusEvent> for Hub {
             reset_flags: evt.reset_flags.split(',').map(|s| s.to_string()).collect(),
             seq: evt.seq,
             fs: evt.fs,
-            radio_stats: RadioStats {
-                version: *evt.radio_stats.first().unwrap_or(&0),
-                reboot_count: *evt.radio_stats.get(1).unwrap_or(&0),
-                i2c_bus_error_count: *evt.radio_stats.get(2).unwrap_or(&0),
-                radio_status: match *evt.radio_stats.get(3).unwrap_or(&0) {
-                    1 => RadioStatus::RadioOn,
-                    2 => RadioStatus::RadioActive,
-                    3 => RadioStatus::RadioActive,
-                    7 => RadioStatus::BLEConnected,
-                    _ => RadioStatus::RadioOff,
-                },
-                radio_network_id: *evt.radio_stats.get(4).unwrap_or(&0),
-            },
+            radio_stats,
             mqtt_stats: evt.mqtt_stats,
         }
     }
@@ -194,7 +190,7 @@ impl From<RainStartEvent> for Station {
     fn from(event: RainStartEvent) -> Self {
         Self {
             // general station info
-            hub_sn: event.serial_number().to_string(),
+            hub_sn: event.hub_sn().to_string(),
             firmware_revision: None,
             serial_number: event.serial_number().to_string(),
             battery_voltage: None,
@@ -1426,6 +1422,35 @@ mod test {
     }
 
     #[test]
+    fn hub_and_event_have_the_same_radio_status() {
+        for (code, status) in [
+            (0, RadioStatus::RadioOff),
+            (1, RadioStatus::RadioOn),
+            (2, RadioStatus::Unknown),
+            (3, RadioStatus::RadioActive),
+            (7, RadioStatus::BLEConnected),
+            (99, RadioStatus::Unknown),
+        ] {
+            let event = HubStatusEvent {
+                serial_number: "HB-00000001".to_string(),
+                r#type: "hub_status".to_string(),
+                firmware_revision: "35".to_string(),
+                uptime: 1670133,
+                rssi: -62,
+                timestamp: 1495724691,
+                reset_flags: "BOR,PIN,POR".to_string(),
+                seq: 48,
+                fs: None,
+                radio_stats: vec![2, 1, 0, code, 2839],
+                mqtt_stats: vec![1, 0],
+            };
+
+            assert_eq!(event.radio_status(), status);
+            assert_eq!(Hub::from(event).radio_stats.radio_status, status);
+        }
+    }
+
+    #[test]
     fn observation_into_station() {
         let observation = ObservationEvent {
             serial_number: "ST-00000512".to_string(),
@@ -1489,6 +1514,8 @@ mod test {
         let station: Station = rain.clone().into();
 
         assert_eq!(station.serial_number, "SK-00008453");
+
+        assert_eq!(station.hub_sn, "HB-00000001");
 
         assert_eq!(station.rain_event, Some(rain));
     }
