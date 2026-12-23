@@ -30,6 +30,11 @@ const CHANNEL_CAPACITY: usize = 256;
 /// Any device on the network can send packets with new serial numbers, so the cache needs a limit.
 const MAX_CACHED: usize = 256;
 
+/// Number of receive errors in a row that stops the listener
+///
+/// A broken socket returns an error immediately each time, so the listener must not try again forever.
+const MAX_RECEIVE_ERRORS: usize = 100;
+
 /// Inner data structure of `Tempest` containing cached hubs and stations
 #[derive(Clone)]
 struct Inner {
@@ -177,6 +182,9 @@ impl TempestBuilder {
     }
 
     /// Start the listener
+    ///
+    /// The listener stops after 100 receive errors in a row. The receiver then returns `None`, and the cache
+    /// does not update.
     ///
     /// Without the cache, the `Tempest` instance contains no data. The port stays open until you drop both the
     /// instance and the receiver.
@@ -513,11 +521,20 @@ impl Tempest {
         station_filter: Option<Vec<String>>,
     ) -> io::Result<(Tempest, Receiver<EventType>)> {
         let tempest = Tempest::bind(address, port).await?;
+        let rx = tempest.start(caching, station_filter);
+
+        Ok((tempest, rx))
+    }
+
+    /// Start the task that receives packets from the socket
+    fn start(&self, caching: bool, station_filter: Option<Vec<String>>) -> Receiver<EventType> {
         let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
 
-        let tempest_clone: Tempest = tempest.clone();
+        let tempest = self.clone();
 
         tokio::spawn(async move {
+            let mut receive_errors = 0;
+
             loop {
                 let mut recv_buffer: Vec<u8> = vec![0; DEFAULT_BUFFER_SIZE];
 
@@ -537,9 +554,17 @@ impl Tempest {
                 };
 
                 let len = match received {
-                    Ok((len, _addr)) => len,
+                    Ok((len, _addr)) => {
+                        receive_errors = 0;
+                        len
+                    }
                     Err(e) => {
                         error!("Failed to receive UDP packet: {e}");
+                        receive_errors += 1;
+                        if receive_errors >= MAX_RECEIVE_ERRORS {
+                            error!("Stopping the listener after {receive_errors} errors in a row");
+                            break;
+                        }
                         continue;
                     }
                 };
@@ -563,7 +588,7 @@ impl Tempest {
             }
         });
 
-        Ok((tempest_clone, rx))
+        rx
     }
 }
 
@@ -1384,5 +1409,32 @@ mod test {
             assert_eq!(hubs[index].serial_number, format!("HB-{index}"));
             assert_eq!(hubs[index].uptime, 2);
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_broken_socket_stops_the_listener() {
+        use std::net::{TcpListener, TcpStream};
+        use std::os::fd::OwnedFd;
+
+        // a TCP listener with a waiting connection is ready to read, but each read returns an error
+        let broken = TcpListener::bind("127.0.0.1:0").expect("Unable to bind");
+        let address = broken.local_addr().expect("Unable to get the address");
+        let _connection = TcpStream::connect(address).expect("Unable to connect");
+        broken
+            .set_nonblocking(true)
+            .expect("Unable to set nonblocking");
+        let socket = UdpSocket::from_std(OwnedFd::from(broken).into()).expect("Invalid socket");
+
+        let tempest = Tempest {
+            recv: Arc::new(socket),
+            inner: Arc::new(RwLock::new(Inner::new())),
+        };
+        let mut receiver = tempest.start(true, None);
+
+        let event = timeout(Duration::from_secs(5), receiver.recv())
+            .await
+            .expect("The listener did not stop");
+        assert!(event.is_none());
     }
 }
