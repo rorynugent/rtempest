@@ -247,6 +247,18 @@ impl Tempest {
         self.read_inner().hubs_cached.len()
     }
 
+    /// Retrieve all stations from the cache
+    ///
+    /// Use this to find the serial numbers of your stations.
+    pub fn get_stations(&self) -> Vec<Station> {
+        self.read_inner().stations_cached.clone()
+    }
+
+    /// Retrieve all hubs from the cache
+    pub fn get_hubs(&self) -> Vec<Hub> {
+        self.read_inner().hubs_cached.clone()
+    }
+
     /// Retrieve a hub from the cache based on the provided serial number
     ///
     /// Returns Some(Hub) if the hub is present in the cache, otherwise None
@@ -291,168 +303,160 @@ impl Tempest {
         stations
     }
 
+    /// Read one value of a cached station, without a copy of the full station
+    fn station_value<T>(
+        &self,
+        serial_number: &str,
+        value: impl FnOnce(&Station) -> Option<T>,
+    ) -> Option<T> {
+        self.read_inner()
+            .stations_cached
+            .iter()
+            .find(|station| station.serial_number == serial_number)
+            .and_then(value)
+    }
+
     /// Retrieve the most recent battery voltage (V) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_battery_voltage(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.battery_voltage)?
+        self.station_value(serial_number, |station| station.battery_voltage)
     }
 
     /// Retrieve the most recent wind speed lull (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_lull(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.wind_lull)?
+        self.station_value(serial_number, |station| station.wind_lull)
     }
 
     /// Retrieve the most recent wind speed average (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_avg(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.wind_avg)?
+        self.station_value(serial_number, |station| station.wind_avg)
     }
 
     /// Retrieve the most recent wind speed gust (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_gust(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.wind_gust)?
+        self.station_value(serial_number, |station| station.wind_gust)
     }
 
     /// Retrieve the most recent wind direction (degrees) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_direction(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.wind_direction)?
+        self.station_value(serial_number, |station| station.wind_direction)
     }
 
     /// Retrieve the most recent wind speed (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_speed(&self, serial_number: &str) -> Option<f32> {
-        Some(
-            self.get_station_by_sn(serial_number)?
-                .wind_event?
-                .wind_speed_mps(),
-        )
+        self.station_value(serial_number, |station| {
+            Some(station.wind_event.as_ref()?.wind_speed_mps())
+        })
     }
 
     /// Retrieve the most recent station pressure (MB, millibars) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_station_pressure(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.station_pressure)?
+        self.station_value(serial_number, |station| station.station_pressure)
     }
 
     /// Retrieve the most recent air temperature (C, celsius) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_air_temperature(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.air_temperature)?
+        self.station_value(serial_number, |station| station.air_temperature)
     }
 
     /// Retrieve the most recent illuminance (lux) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_illuminance(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.illuminance)?
+        self.station_value(serial_number, |station| station.illuminance)
     }
 
     /// Retrieve the most recent UV Index of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_uv(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.uv)?
+        self.station_value(serial_number, |station| station.uv)
     }
 
     /// Retrieve the most recent solar radiation (W/m^2) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_solar_radiation(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.solar_radiation)?
+        self.station_value(serial_number, |station| station.solar_radiation)
     }
 
     /// Retrieve the most recent measurement of rain (mm) in the previous minute of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_rain_amount_prev_min(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.rain_amount_prev_minute)?
+        self.station_value(serial_number, |station| station.rain_amount_prev_minute)
     }
 
     /// Retrieve the timestamp (Unix time, seconds) of the previous rain start from a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_prev_rain_start(&self, serial_number: &str) -> Option<u64> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.prev_rain_timestamp)?
+        self.station_value(serial_number, |station| station.prev_rain_timestamp)
     }
 
     /// Retrieve the most recent precipitation type of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_precipitation_type(&self, serial_number: &str) -> Option<PrecipitationType> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.precipitation_type)?
+        self.station_value(serial_number, |station| station.precipitation_type.clone())
     }
 
     /// Retrieve the most recent measurement of lightning strike average distance (km) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_lightning_avg_distance(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.lightning_strike_avg_distance)?
+        self.station_value(serial_number, |station| {
+            station.lightning_strike_avg_distance
+        })
     }
 
     /// Retrieve the most recent lightning strike count of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_lightning_strike_count(&self, serial_number: &str) -> Option<f32> {
-        self.get_station_by_sn(serial_number)
-            .map(|station| station.lightning_strike_count)?
+        self.station_value(serial_number, |station| station.lightning_strike_count)
     }
 
     /// Retrieve the most recent lightning strike timestamp (Unix time, seconds) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_lightning_timestamp(&self, serial_number: &str) -> Option<u64> {
-        Some(
-            self.get_station_by_sn(serial_number)?
-                .lightning_event?
-                .timestamp(),
-        )
+        self.station_value(serial_number, |station| {
+            Some(station.lightning_event.as_ref()?.timestamp())
+        })
     }
 
     /// Retrieve the most recent lightning strike distance (km, kilometers) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_lightning_distance(&self, serial_number: &str) -> Option<u64> {
-        Some(
-            self.get_station_by_sn(serial_number)?
-                .lightning_event?
-                .strike_distance(),
-        )
+        self.station_value(serial_number, |station| {
+            Some(station.lightning_event.as_ref()?.strike_distance())
+        })
     }
 
     /// Retrieve the most recent lightning strike energy (the API does not give a unit) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_lightning_energy(&self, serial_number: &str) -> Option<u64> {
-        Some(
-            self.get_station_by_sn(serial_number)?
-                .lightning_event?
-                .strike_energy(),
-        )
+        self.station_value(serial_number, |station| {
+            Some(station.lightning_event.as_ref()?.strike_energy())
+        })
     }
 
     /// Listen to UDP packets sent from the WeatherFlow Tempest hub
@@ -1436,5 +1440,37 @@ mod test {
             .await
             .expect("The listener did not stop");
         assert!(event.is_none());
+    }
+
+    #[tokio::test]
+    async fn get_all_stations_and_hubs() {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+        assert!(tempest.get_stations().is_empty());
+        assert!(tempest.get_hubs().is_empty());
+
+        for payload in [
+            get_station_observation_payload(),
+            get_secondary_station_observation_payload(),
+            get_hub_payload(),
+        ] {
+            mock.send(payload, port);
+            timeout(Duration::from_secs(5), receiver.recv())
+                .await
+                .expect("Timed out waiting for the event");
+        }
+
+        let stations: Vec<_> = tempest
+            .get_stations()
+            .into_iter()
+            .map(|station| station.serial_number)
+            .collect();
+        assert_eq!(stations, ["ST-00000512", "ST-00000513"]);
+
+        let hubs: Vec<_> = tempest
+            .get_hubs()
+            .into_iter()
+            .map(|hub| hub.serial_number)
+            .collect();
+        assert_eq!(hubs, ["HB-00013030"]);
     }
 }
