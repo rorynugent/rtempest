@@ -23,6 +23,12 @@ Supports Tempest UDP reference [v171](https://weatherflow.github.io/Tempest/api/
  - Subscribe to events for specific stations
  - Asynchronous implementation using [Tokio](https://tokio.rs/)
 
+## Requirements
+
+- Rust 1.85 or later
+- A Tempest hub on the same local network as your computer
+- UDP port 50222 open in your firewall, and not in use by another program
+
 ## Examples
 
 Add the crate and Tokio to your project:
@@ -32,7 +38,7 @@ cargo add rtempest
 cargo add tokio --features macros,rt-multi-thread
 ```
 
-Print each event, and read the latest air temperature from the cache:
+Print each event, and the latest air temperature of each station:
 
 ```rust,no_run
 use rtempest::udp::Tempest;
@@ -45,8 +51,10 @@ async fn main() -> std::io::Result<()> {
         println!("{event:?}");
 
         // the cache keeps the latest values of each station
-        if let Some(celsius) = tempest.get_air_temperature("ST-00000512") {
-            println!("Air temperature: {celsius} °C");
+        for station in tempest.get_stations() {
+            if let Some(celsius) = station.air_temperature {
+                println!("{}: {celsius} °C", station.serial_number);
+            }
         }
     }
 
