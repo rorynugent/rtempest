@@ -28,7 +28,7 @@ pub fn get_hub_payload() -> Vec<u8> {
           "radio_stats": [2, 1, 0, 3, 2839],
           "mqtt_stats": [1, 0]
     }))
-    .expect("Failured to convert JSON to vector")
+    .expect("Failed to convert JSON to vector")
 }
 
 pub fn get_device_payload() -> Vec<u8> {
@@ -56,11 +56,11 @@ pub fn get_station_observation_payload() -> Vec<u8> {
         "type": "obs_st",
         "hub_sn": "HB-00013030",
         "obs": [
-            [1588948614,0.18,0.22,0.27,144,6,1017.57,22.37,50.26,328,0.03,3,0.000000,0,0,0,2.410,1]
+            [1588948614,0.18,0.22,0.27,144,6,1017.57,22.37,50.26,328,0.03,3,0.000000,0,15,2,2.410,1]
         ],
         "firmware_revision": 129
     }))
-    .expect("Failured to convert JSON to vector")
+    .expect("Failed to convert JSON to vector")
 }
 
 pub fn get_secondary_station_observation_payload() -> Vec<u8> {
@@ -70,11 +70,11 @@ pub fn get_secondary_station_observation_payload() -> Vec<u8> {
         "type": "obs_st",
         "hub_sn": "HB-00013030",
         "obs": [
-            [1588948614,0.18,0.22,0.27,144,6,1017.57,22.37,50.26,328,0.03,3,0.000000,0,0,0,2.410,1]
+            [1588948614,0.18,0.22,0.27,144,6,1017.57,22.37,50.26,328,0.03,3,0.000000,0,15,2,2.410,1]
         ],
         "firmware_revision": 129
     }))
-    .expect("Failured to convert JSON to vector")
+    .expect("Failed to convert JSON to vector")
 }
 
 pub fn get_rain_payload() -> Vec<u8> {

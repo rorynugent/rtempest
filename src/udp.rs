@@ -1,22 +1,43 @@
 //! Primary interface for WeatherFlow Tempest weather data over UDP
 
 use crate::data::*;
-use log::trace;
-use serde_json::{Error, Value};
-use std::net::Ipv4Addr;
+use log::{debug, error, warn};
+use std::future::{Future, poll_fn};
+use std::io;
+use std::net::{Ipv4Addr, SocketAddr};
+use std::pin::pin;
 use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::task::Poll;
 use tokio::net::UdpSocket;
-use tokio::sync::{mpsc, mpsc::Receiver};
+use tokio::sync::{
+    mpsc,
+    mpsc::{Receiver, Sender, error::TrySendError},
+};
 
 /// Default Tempest UDP port
 const DEFAULT_PORT: u16 = 50222;
 
-/// Default UDP buffer sized used in this crate
+/// Default UDP buffer size used in this crate
 const DEFAULT_BUFFER_SIZE: usize = 4096;
+
+/// Number of events the channel holds before the receiver reads them
+///
+/// This is large enough to hold a burst of packets that arrives before the receiver gets to run.
+const CHANNEL_CAPACITY: usize = 256;
+
+/// Maximum number of stations, and of hubs, in the cache
+///
+/// Any device on the network can send packets with new serial numbers, so the cache needs a limit.
+const MAX_CACHED: usize = 256;
+
+/// Number of receive errors in a row that stops the listener
+///
+/// A broken socket returns an error immediately each time, so the listener must not try again forever.
+const MAX_RECEIVE_ERRORS: usize = 100;
 
 /// Inner data structure of `Tempest` containing cached hubs and stations
 #[derive(Clone)]
-pub struct Inner {
+struct Inner {
     hubs_cached: Vec<Hub>,
     stations_cached: Vec<Station>,
 }
@@ -27,6 +48,150 @@ impl Inner {
             hubs_cached: Vec::new(),
             stations_cached: Vec::new(),
         }
+    }
+
+    /// Store the data of an event
+    fn update(&mut self, event: EventType) {
+        if let EventType::HubStatus(event) = event {
+            self.update_hub(event.into());
+            return;
+        }
+
+        let Some(station) = self.station(event.serial_number()) else {
+            warn!("Not caching a new station because the cache is full");
+            return;
+        };
+
+        match event {
+            EventType::Observation(event) => station.update_observation(event),
+            EventType::Air(event) => station.update_air(event),
+            EventType::Sky(event) => station.update_sky(event),
+            EventType::RapidWind(event) => station.update_wind(event),
+            EventType::Rain(event) => station.update_rain(event),
+            EventType::Lightning(event) => station.update_lightning(event),
+            EventType::DeviceStatus(event) => station.update_device_status(event),
+            // handled above
+            EventType::HubStatus(_) => {}
+        }
+    }
+
+    /// Get the station with this serial number, and add it first if it is new
+    ///
+    /// Returns `None` if the station is new and the cache is full.
+    fn station(&mut self, serial_number: &str) -> Option<&mut Station> {
+        let index = self
+            .stations_cached
+            .iter()
+            .position(|station| station.serial_number == serial_number);
+
+        if index.is_none() {
+            if self.stations_cached.len() >= MAX_CACHED {
+                return None;
+            }
+            self.stations_cached.push(Station::default());
+        }
+
+        match index {
+            Some(index) => self.stations_cached.get_mut(index),
+            None => self.stations_cached.last_mut(),
+        }
+    }
+
+    /// Replace the hub with the same serial number, or add it if it is new and the cache is not full
+    fn update_hub(&mut self, hub: Hub) {
+        let is_full = self.hubs_cached.len() >= MAX_CACHED;
+
+        match self
+            .hubs_cached
+            .iter_mut()
+            .find(|cached| cached.serial_number == hub.serial_number)
+        {
+            Some(cached) => *cached = hub,
+            None if is_full => warn!("Not caching a new hub because the cache is full"),
+            None => self.hubs_cached.push(hub),
+        }
+    }
+}
+
+/// Options for a listener. Create one with [`Tempest::builder`].
+///
+/// ```no_run
+/// use rtempest::udp::Tempest;
+///
+/// # async fn example() -> std::io::Result<()> {
+/// let (tempest, mut receiver) = Tempest::builder()
+///     .port(50223)
+///     .stations(["ST-00000512"])
+///     .cache(true)
+///     .listen()
+///     .await?;
+///
+/// while let Some(event) = receiver.recv().await {
+///     println!("{event:?}");
+///     println!("{:?}", tempest.get_air_temperature("ST-00000512"));
+/// }
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Clone, Debug, Default)]
+#[must_use = "a listener only starts when you call `listen`"]
+pub struct TempestBuilder {
+    address: Option<Ipv4Addr>,
+    port: Option<u16>,
+    stations: Option<Vec<String>>,
+    cache: bool,
+}
+
+impl TempestBuilder {
+    /// Listen on this local address. The default is `0.0.0.0`, which is all network interfaces.
+    pub fn address(mut self, address: Ipv4Addr) -> Self {
+        self.address = Some(address);
+        self
+    }
+
+    /// Listen on this port. The default is 50222, which is the port that a Tempest hub sends to.
+    ///
+    /// Use 0 to let the system select a free port, and [`Tempest::local_addr`] to find it.
+    pub fn port(mut self, port: u16) -> Self {
+        self.port = Some(port);
+        self
+    }
+
+    /// Only receive events from these serial numbers. The default is all events.
+    ///
+    /// Hub status events have the serial number of the hub, so add it to receive them. This does not change
+    /// the cache, which keeps the data of all stations and hubs.
+    pub fn stations<I>(mut self, serial_numbers: I) -> Self
+    where
+        I: IntoIterator,
+        I::Item: Into<String>,
+    {
+        self.stations = Some(serial_numbers.into_iter().map(Into::into).collect());
+        self
+    }
+
+    /// Keep the latest data of each station and hub in the [`Tempest`] instance. The default is `false`.
+    ///
+    /// The cache holds a maximum of 256 stations and 256 hubs. When it is full, it ignores new serial numbers
+    /// and continues to update the known ones. The receiver still gets all events.
+    ///
+    /// See [`Tempest::listen_udp_with_cache`] for how the cache changes the listener.
+    pub fn cache(mut self, cache: bool) -> Self {
+        self.cache = cache;
+        self
+    }
+
+    /// Start the listener
+    ///
+    /// The listener stops after 100 receive errors in a row. The receiver then returns `None`, and the cache
+    /// does not update.
+    ///
+    /// Without the cache, the `Tempest` instance contains no data. The port stays open until you drop both the
+    /// instance and the receiver.
+    ///
+    /// Returns an error if the port is not available, for example because another listener uses it.
+    pub async fn listen(self) -> io::Result<(Tempest, Receiver<EventType>)> {
+        Tempest::listen_udp_internal(self.address, self.port, self.cache, self.stations).await
     }
 }
 
@@ -40,19 +205,26 @@ pub struct Tempest {
 }
 
 impl Tempest {
-    async fn bind(ip: Option<Ipv4Addr>, port: Option<u16>) -> Self {
+    /// Set the address, port, station filter and cache of a listener before it starts
+    pub fn builder() -> TempestBuilder {
+        TempestBuilder::default()
+    }
+
+    /// Returns the local address and port of the listener
+    pub fn local_addr(&self) -> io::Result<SocketAddr> {
+        self.recv.local_addr()
+    }
+
+    async fn bind(ip: Option<Ipv4Addr>, port: Option<u16>) -> io::Result<Self> {
         let ip = ip.unwrap_or(Ipv4Addr::new(0, 0, 0, 0));
         let port = port.unwrap_or(DEFAULT_PORT);
 
-        let sock = UdpSocket::bind(format!("{ip}:{port}"))
-            .await
-            .expect("Error binding to socket");
-        let arc_socket = Arc::new(sock);
+        let sock = UdpSocket::bind((ip, port)).await?;
 
-        Self {
-            recv: arc_socket,
+        Ok(Self {
+            recv: Arc::new(sock),
             inner: Arc::new(RwLock::new(Inner::new())),
-        }
+        })
     }
 
     /// Grabs the shared read lock of the inner
@@ -75,239 +247,6 @@ impl Tempest {
         self.read_inner().hubs_cached.len()
     }
 
-    /// Insert or replace the provided hub into the hub cache
-    fn hub_upsert(&mut self, hub_data: Hub) {
-        let index = self.get_hub_index(&hub_data.serial_number);
-
-        if let Some(index) = index {
-            trace!("Removing existing hub record");
-            self.write_inner().hubs_cached.swap_remove(index);
-        }
-
-        self.write_inner().hubs_cached.push(hub_data);
-    }
-
-    /// Cache a ObservationEvent into the station cache
-    fn cache_station_observation(&mut self, observation: ObservationEvent) {
-        let index = self.get_station_index(&observation.get_serial_number());
-
-        if let Some(index) = index {
-            // general station info
-            self.write_inner().stations_cached[index].firmware_revision =
-                Some(observation.get_firmware_revision());
-
-            self.write_inner().stations_cached[index].hub_sn = observation.get_hub_sn();
-
-            self.write_inner().stations_cached[index].serial_number =
-                observation.get_serial_number();
-
-            self.write_inner().stations_cached[index].battery_voltage =
-                observation.get_battery_voltage().ok();
-
-            // common weather data
-            self.write_inner().stations_cached[index].station_pressure =
-                observation.get_station_pressure().ok();
-
-            self.write_inner().stations_cached[index].air_temperature =
-                observation.get_air_temperature().ok();
-
-            self.write_inner().stations_cached[index].relative_humidity = observation.get_rh().ok();
-
-            self.write_inner().stations_cached[index].lightning_strike_count =
-                observation.get_lightning_strike_count().ok();
-
-            self.write_inner().stations_cached[index].lightning_strike_avg_distance =
-                observation.get_lightning_avg_distance().ok();
-
-            self.write_inner().stations_cached[index].illuminance =
-                observation.get_illuminance().ok();
-
-            self.write_inner().stations_cached[index].uv = observation.get_uv().ok();
-
-            self.write_inner().stations_cached[index].rain_amount_prev_minute =
-                observation.get_rain_amount_prev_min().ok();
-
-            self.write_inner().stations_cached[index].wind_lull = observation.get_wind_lull().ok();
-
-            self.write_inner().stations_cached[index].wind_avg = observation.get_wind_avg().ok();
-
-            self.write_inner().stations_cached[index].wind_gust = observation.get_wind_gust().ok();
-
-            self.write_inner().stations_cached[index].wind_direction =
-                observation.get_wind_direction().ok();
-
-            self.write_inner().stations_cached[index].solar_radiation =
-                observation.get_solar_radiation().ok();
-
-            self.write_inner().stations_cached[index].precipitation_type =
-                observation.get_precip_type().ok();
-
-            // cache event
-            self.write_inner().stations_cached[index]
-                .observation
-                .replace(observation);
-        } else {
-            self.write_inner().stations_cached.push(observation.into());
-        }
-    }
-
-    /// Cache a RapidWindEvent into the station cache
-    fn cache_station_wind_event(&mut self, event: RapidWindEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
-
-        if let Some(index) = index {
-            self.write_inner().stations_cached[index]
-                .wind_event
-                .replace(event);
-        } else {
-            self.write_inner().stations_cached.push(event.into());
-        }
-    }
-
-    /// Cache a RainStartEvent into the station cache
-    fn cache_station_rain_event(&mut self, event: RainStartEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
-
-        if let Some(index) = index {
-            self.write_inner().stations_cached[index]
-                .rain_event
-                .replace(event);
-        } else {
-            self.write_inner().stations_cached.push(event.into());
-        }
-    }
-
-    /// Cache a LightningStrikeEvent into the station cache
-    fn cache_station_lightning_event(&mut self, event: LightningStrikeEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
-
-        if let Some(index) = index {
-            self.write_inner().stations_cached[index]
-                .lightning_event
-                .replace(event);
-        } else {
-            self.write_inner().stations_cached.push(event.into());
-        }
-    }
-
-    /// Cache a ObservationAirEvent into the station cache
-    fn cache_station_air_event(&mut self, event: ObservationAirEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
-
-        if let Some(index) = index {
-            // general station info
-            self.write_inner().stations_cached[index].serial_number = event.get_serial_number();
-
-            self.write_inner().stations_cached[index].hub_sn = event.get_hub_sn();
-
-            self.write_inner().stations_cached[index].firmware_revision =
-                Some(event.get_firmware_revision());
-
-            self.write_inner().stations_cached[index].battery_voltage =
-                event.get_battery_voltage().ok();
-
-            // common weather data
-            self.write_inner().stations_cached[index].station_pressure =
-                event.get_station_pressure().ok();
-
-            self.write_inner().stations_cached[index].air_temperature =
-                event.get_air_temperature().ok();
-
-            self.write_inner().stations_cached[index].relative_humidity =
-                event.get_relative_humidity().ok();
-
-            self.write_inner().stations_cached[index].lightning_strike_count =
-                event.get_lightning_count().ok();
-
-            self.write_inner().stations_cached[index].lightning_strike_avg_distance =
-                event.get_lightning_avg_distance().ok();
-
-            // cache event
-            self.write_inner().stations_cached[index]
-                .air_event
-                .replace(event);
-        } else {
-            self.write_inner().stations_cached.push(event.into());
-        }
-    }
-
-    /// Cache a ObservationSkyEvent into the station cache
-    fn cache_station_sky_event(&mut self, event: ObservationSkyEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
-
-        if let Some(index) = index {
-            // general station info
-            self.write_inner().stations_cached[index].serial_number = event.get_serial_number();
-
-            self.write_inner().stations_cached[index].hub_sn = event.get_hub_sn();
-
-            self.write_inner().stations_cached[index].firmware_revision =
-                Some(event.get_firmware_revision());
-
-            self.write_inner().stations_cached[index].battery_voltage =
-                event.get_battery_voltage().unwrap_or_default();
-
-            // common weather data
-            self.write_inner().stations_cached[index].illuminance =
-                event.get_illuminance().unwrap_or_default();
-
-            self.write_inner().stations_cached[index].uv = event.get_uv().unwrap_or_default();
-
-            self.write_inner().stations_cached[index].rain_amount_prev_minute =
-                event.get_rain_prev_min().unwrap_or_default();
-
-            self.write_inner().stations_cached[index].wind_lull =
-                event.get_wind_lull().unwrap_or_default();
-
-            self.write_inner().stations_cached[index].wind_avg =
-                event.get_wind_avg().unwrap_or_default();
-
-            self.write_inner().stations_cached[index].wind_gust =
-                event.get_wind_gust().unwrap_or_default();
-
-            self.write_inner().stations_cached[index].wind_direction =
-                event.get_wind_direction().unwrap_or_default();
-
-            self.write_inner().stations_cached[index].solar_radiation =
-                event.get_solar_radiation().unwrap_or_default();
-
-            self.write_inner().stations_cached[index].precipitation_type =
-                event.get_precip_type().ok();
-
-            // cache event
-            self.write_inner().stations_cached[index]
-                .sky_event
-                .replace(event);
-        } else {
-            self.write_inner().stations_cached.push(event.into());
-        }
-    }
-
-    /// Cache a DeviceStatusEvent into the station cache
-    fn cache_station_device_status(&mut self, event: DeviceStatusEvent) {
-        let index = self.get_station_index(&event.get_serial_number());
-
-        if let Some(index) = index {
-            // general station info
-            self.write_inner().stations_cached[index].serial_number = event.get_serial_number();
-
-            self.write_inner().stations_cached[index].hub_sn = event.get_hub_sn();
-
-            self.write_inner().stations_cached[index].firmware_revision =
-                Some(event.get_firmware_revision());
-
-            self.write_inner().stations_cached[index].battery_voltage =
-                Some(event.get_battery_voltage());
-
-            // cache event
-            self.write_inner().stations_cached[index]
-                .device_status
-                .replace(event);
-        } else {
-            self.write_inner().stations_cached.push(event.into());
-        }
-    }
-
     /// Retrieve a hub from the cache based on the provided serial number
     ///
     /// Returns Some(Hub) if the hub is present in the cache, otherwise None
@@ -326,32 +265,6 @@ impl Tempest {
     /// If the hub is in the cache then Some(Hub) is returned, otherwise None if not present
     pub fn get_hub_from_station(&self, station: Station) -> Option<Hub> {
         self.get_hub_by_sn(&station.hub_sn)
-    }
-
-    /// Get the vector index of a cached hub based on the provided hub serial number
-    ///
-    /// If station is in the cache then Some(index) is returned, otherwise None if not present.
-    fn get_hub_index(&self, serial_number: &str) -> Option<usize> {
-        for (index, hub) in self.read_inner().hubs_cached.iter().enumerate() {
-            if hub.serial_number == serial_number {
-                return Some(index);
-            }
-        }
-
-        None
-    }
-
-    /// Get the vector index of a cached station based on the provided hub serial number
-    ///
-    /// If station is in the cache then Some(index) is returned, otherwise None is not present.
-    fn get_station_index(&self, serial_number: &str) -> Option<usize> {
-        for (index, station) in self.read_inner().stations_cached.iter().enumerate() {
-            if station.serial_number == serial_number {
-                return Some(index);
-            }
-        }
-
-        None
     }
 
     /// Retrieve a station from the cache based on the provided serial number
@@ -378,7 +291,7 @@ impl Tempest {
         stations
     }
 
-    /// Retrieve the most recent battery voltage of a cached station based on the provided station's serial number
+    /// Retrieve the most recent battery voltage (V) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_battery_voltage(&self, serial_number: &str) -> Option<f32> {
@@ -386,7 +299,7 @@ impl Tempest {
             .map(|station| station.battery_voltage)?
     }
 
-    /// Retrieve the most recent wind speed lull of a cached station based on the provided station's serial number
+    /// Retrieve the most recent wind speed lull (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_lull(&self, serial_number: &str) -> Option<f32> {
@@ -394,7 +307,7 @@ impl Tempest {
             .map(|station| station.wind_lull)?
     }
 
-    /// Retrieve the most recent wind speed average of a cached station based on the provided station's serial number
+    /// Retrieve the most recent wind speed average (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_avg(&self, serial_number: &str) -> Option<f32> {
@@ -402,7 +315,7 @@ impl Tempest {
             .map(|station| station.wind_avg)?
     }
 
-    /// Retrieve the most recent wind speed gust of a cached station based on the provided station's serial number
+    /// Retrieve the most recent wind speed gust (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_gust(&self, serial_number: &str) -> Option<f32> {
@@ -410,7 +323,7 @@ impl Tempest {
             .map(|station| station.wind_gust)?
     }
 
-    /// Retrieve the most recent wind direction of a cached station based on the provided station's serial number
+    /// Retrieve the most recent wind direction (degrees) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_direction(&self, serial_number: &str) -> Option<f32> {
@@ -418,14 +331,14 @@ impl Tempest {
             .map(|station| station.wind_direction)?
     }
 
-    /// Retrieve the most recent wind speed of a cached station based on the provided station's serial number
+    /// Retrieve the most recent wind speed (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_speed(&self, serial_number: &str) -> Option<f32> {
         Some(
             self.get_station_by_sn(serial_number)?
                 .wind_event?
-                .get_wind_speed_mps(),
+                .wind_speed_mps(),
         )
     }
 
@@ -448,7 +361,7 @@ impl Tempest {
     /// Retrieve the most recent illuminance (lux) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
-    pub fn get_lux(&self, serial_number: &str) -> Option<f32> {
+    pub fn get_illuminance(&self, serial_number: &str) -> Option<f32> {
         self.get_station_by_sn(serial_number)
             .map(|station| station.illuminance)?
     }
@@ -472,12 +385,12 @@ impl Tempest {
     /// Retrieve the most recent measurement of rain (mm) in the previous minute of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
-    pub fn get_rain_prev_min(&self, serial_number: &str) -> Option<f32> {
+    pub fn get_rain_amount_prev_min(&self, serial_number: &str) -> Option<f32> {
         self.get_station_by_sn(serial_number)
             .map(|station| station.rain_amount_prev_minute)?
     }
 
-    /// Retrieve the timestamp of the previous rain start from a cached station based on the provided station's serial number
+    /// Retrieve the timestamp (Unix time, seconds) of the previous rain start from a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_prev_rain_start(&self, serial_number: &str) -> Option<u64> {
@@ -504,19 +417,19 @@ impl Tempest {
     /// Retrieve the most recent lightning strike count of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
-    pub fn get_lightning_count(&self, serial_number: &str) -> Option<f32> {
+    pub fn get_lightning_strike_count(&self, serial_number: &str) -> Option<f32> {
         self.get_station_by_sn(serial_number)
             .map(|station| station.lightning_strike_count)?
     }
 
-    /// Retrieve the most recent lightning strike timestamp of a cached station based on the provided station's serial number
+    /// Retrieve the most recent lightning strike timestamp (Unix time, seconds) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_lightning_timestamp(&self, serial_number: &str) -> Option<u64> {
         Some(
             self.get_station_by_sn(serial_number)?
                 .lightning_event?
-                .get_timestamp(),
+                .timestamp(),
         )
     }
 
@@ -527,18 +440,18 @@ impl Tempest {
         Some(
             self.get_station_by_sn(serial_number)?
                 .lightning_event?
-                .get_strike_distance(),
+                .strike_distance(),
         )
     }
 
-    /// Retrieve the most recent lightning strike energy (J, joules) of a cached station based on the provided station's serial number
+    /// Retrieve the most recent lightning strike energy (the API does not give a unit) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_lightning_energy(&self, serial_number: &str) -> Option<u64> {
         Some(
             self.get_station_by_sn(serial_number)?
                 .lightning_event?
-                .get_strike_energy(),
+                .strike_energy(),
         )
     }
 
@@ -546,15 +459,27 @@ impl Tempest {
     ///
     /// Returns a Tokio receiver containing a weather event as an `EventType`.
     /// The `Tempest` instance is disregarded in this use case.
-    pub async fn listen_udp() -> Receiver<EventType> {
-        let (_, rx) = Tempest::listen_udp_internal(None, None, false, None).await;
-        rx
+    /// The listener stops when the receiver is dropped.
+    ///
+    /// Returns an error if the port is not available, for example because another listener uses it.
+    pub async fn listen_udp() -> io::Result<Receiver<EventType>> {
+        let (_, rx) = Tempest::listen_udp_internal(None, None, false, None).await?;
+        Ok(rx)
     }
 
     /// Listen to UDP packets sent from the WeatherFlow Tempest hub and cache data about hubs and stations reporting events
     ///
-    /// Returns a `Tempest` instance along with a Tokio receiver containining a weather event as an `EventType`
-    pub async fn listen_udp_with_cache() -> (Tempest, Receiver<EventType>) {
+    /// Returns a `Tempest` instance along with a Tokio receiver containing a weather event as an `EventType`
+    ///
+    /// The cache always updates, even if the receiver is not read. The receiver holds up to 256 unread events,
+    /// and new events are dropped while it is full.
+    ///
+    /// The cache still updates if the receiver is dropped. The listener stops after the receiver and every
+    /// clone of the `Tempest` instance are dropped. If a `Tempest` instance is dropped last, the listener stops
+    /// when the next packet arrives.
+    ///
+    /// Returns an error if the port is not available, for example because another listener uses it.
+    pub async fn listen_udp_with_cache() -> io::Result<(Tempest, Receiver<EventType>)> {
         Tempest::listen_udp_internal(None, None, true, None).await
     }
 
@@ -562,14 +487,19 @@ impl Tempest {
     ///
     /// Returns a Tokio receiver accepting weather events as an `EventType`.
     /// The `Tempest` instance is disregarded in this use case.
-    pub async fn listen_udp_subscribe(station_filter: Vec<&str>) -> Receiver<EventType> {
+    /// The listener stops when the receiver is dropped.
+    ///
+    /// Returns an error if the port is not available, for example because another listener uses it.
+    pub async fn listen_udp_subscribe(
+        station_filter: Vec<&str>,
+    ) -> io::Result<Receiver<EventType>> {
         let station_filter = station_filter
             .iter()
             .map(|&station| station.to_string())
             .collect();
 
-        let (_, rx) = Tempest::listen_udp_internal(None, None, false, Some(station_filter)).await;
-        rx
+        let (_, rx) = Tempest::listen_udp_internal(None, None, false, Some(station_filter)).await?;
+        Ok(rx)
     }
 
     /// Internal function used for parsing UDP packets containing JSON weather data.
@@ -589,250 +519,136 @@ impl Tempest {
         port: Option<u16>,
         caching: bool,
         station_filter: Option<Vec<String>>,
-    ) -> (Tempest, Receiver<EventType>) {
-        let mut tempest = Tempest::bind(address, port).await;
-        let (tx, rx) = mpsc::channel(16);
+    ) -> io::Result<(Tempest, Receiver<EventType>)> {
+        let tempest = Tempest::bind(address, port).await?;
+        let rx = tempest.start(caching, station_filter);
 
-        let tempest_clone: Tempest = tempest.clone();
+        Ok((tempest, rx))
+    }
+
+    /// Start the task that receives packets from the socket
+    fn start(&self, caching: bool, station_filter: Option<Vec<String>>) -> Receiver<EventType> {
+        let (tx, rx) = mpsc::channel(CHANNEL_CAPACITY);
+
+        let tempest = self.clone();
 
         tokio::spawn(async move {
+            let mut receive_errors = 0;
+
             loop {
                 let mut recv_buffer: Vec<u8> = vec![0; DEFAULT_BUFFER_SIZE];
 
                 // receive udp packet into buffer
-                let len = match tempest.recv.recv_from(&mut recv_buffer).await {
-                    Ok((len, _addr)) => len,
+                let received = if tx.is_closed() {
+                    // without a receiver, only a cache that can still be read needs updates
+                    if !caching || Arc::strong_count(&tempest.inner) == 1 {
+                        debug!("Stopping the listener as nothing uses its data");
+                        break;
+                    }
+                    tempest.recv.recv_from(&mut recv_buffer).await
+                } else {
+                    match recv_unless_closed(&tempest.recv, &mut recv_buffer, &tx).await {
+                        Some(received) => received,
+                        None => continue,
+                    }
+                };
+
+                let len = match received {
+                    Ok((len, _addr)) => {
+                        receive_errors = 0;
+                        len
+                    }
                     Err(e) => {
-                        eprintln!("Failed to receive UDP packet: {e}");
+                        error!("Failed to receive UDP packet: {e}");
+                        receive_errors += 1;
+                        if receive_errors >= MAX_RECEIVE_ERRORS {
+                            error!("Stopping the listener after {receive_errors} errors in a row");
+                            break;
+                        }
                         continue;
                     }
                 };
 
-                // deserialize buffer contents into json value
-                let json: Value = match serde_json::from_slice(&recv_buffer[0..len]) {
-                    Ok(value) => value,
-                    Err(e) => {
-                        eprintln!(
-                            "Failed to deserialize packet contents into serde JSON value: {e}"
-                        );
+                let event = match EventType::parse(&recv_buffer[..len]) {
+                    Ok(event) => event,
+                    Err(reason) => {
+                        warn!("Ignoring a packet: {reason}");
                         continue;
                     }
                 };
 
-                match json["type"].as_str() {
-                    // Station observation event
-                    Some("obs_st") => {
-                        let evt: Result<ObservationEvent, Error> = serde_json::from_value(json);
+                if caching {
+                    // one lock for the full update, so that readers never see a part of it
+                    tempest.write_inner().update(event.clone());
+                }
 
-                        match evt {
-                            Ok(event) => {
-                                if caching {
-                                    tempest.cache_station_observation(event.clone());
-                                }
-
-                                // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
-                                    let _ = tx
-                                        .send(EventType::Observation(event))
-                                        .await
-                                        .inspect_err(|e| eprintln!("Unable to send {e:?}"));
-                                }
-                            }
-                            Err(e) => eprintln!("Error : {e}"),
-                        }
-                    }
-                    // Air observation event
-                    Some("obs_air") => {
-                        let evt: Result<ObservationAirEvent, Error> = serde_json::from_value(json);
-
-                        match evt {
-                            Ok(event) => {
-                                if caching {
-                                    tempest.cache_station_air_event(event.clone());
-                                }
-
-                                // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
-                                    let _ = tx.send(EventType::Air(event)).await.inspect_err(|e| {
-                                        eprintln!("Unable to send {e:?}");
-                                    });
-                                }
-                            }
-                            Err(e) => eprintln!("Error : {e}"),
-                        }
-                    }
-                    // Sky observation event
-                    Some("obs_sky") => {
-                        println!("Converting JSON to serde value");
-                        let evt: Result<ObservationSkyEvent, Error> = serde_json::from_value(json);
-
-                        println!("Converted");
-
-                        match evt {
-                            Ok(event) => {
-                                if caching {
-                                    println!("Caching");
-                                    tempest.cache_station_sky_event(event.clone());
-                                }
-
-                                // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
-                                    let _ = tx.send(EventType::Sky(event)).await.inspect_err(|e| {
-                                        eprintln!("Unable to send {e:?}");
-                                    });
-                                }
-                            }
-                            Err(e) => eprintln!("Error: {e}"),
-                        }
-                    }
-                    // Hub Status Event
-                    Some("hub_status") => {
-                        let evt: Result<HubStatusEvent, Error> = serde_json::from_value(json);
-
-                        match evt {
-                            Ok(event) => {
-                                if caching {
-                                    tempest.hub_upsert(Hub::from(event.clone()));
-                                }
-
-                                // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
-                                    let _ = tx
-                                        .send(EventType::HubStatus(event))
-                                        .await
-                                        .inspect_err(|e| eprintln!("Unable to send {e:?}"));
-                                }
-                            }
-                            Err(e) => eprintln!("Error : {e}"),
-                        }
-                    }
-                    //  Rapid wind event
-                    Some("rapid_wind") => {
-                        let evt: Result<RapidWindEvent, Error> = serde_json::from_value(json);
-
-                        match evt {
-                            Ok(event) => {
-                                if caching {
-                                    tempest.cache_station_wind_event(event.clone());
-                                }
-
-                                // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
-                                    let _ = tx.send(EventType::RapidWind(event)).await.inspect_err(
-                                        |e| {
-                                            eprintln!("Unable to send {e:?}");
-                                        },
-                                    );
-                                }
-                            }
-                            Err(e) => eprintln!("Error : {e}"),
-                        }
-                    }
-                    // Precipitation event
-                    Some("evt_precip") => {
-                        let evt: Result<RainStartEvent, Error> = serde_json::from_value(json);
-
-                        match evt {
-                            Ok(event) => {
-                                if caching {
-                                    tempest.cache_station_rain_event(event.clone());
-                                }
-
-                                // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
-                                    let _ =
-                                        tx.send(EventType::Rain(event)).await.inspect_err(|e| {
-                                            eprintln!("Unable to send {e:?}");
-                                        });
-                                }
-                            }
-                            Err(e) => eprintln!("Error : {e}"),
-                        }
-                    }
-                    // Lightning strike event
-                    Some("evt_strike") => {
-                        let evt: Result<LightningStrikeEvent, Error> = serde_json::from_value(json);
-
-                        match evt {
-                            Ok(event) => {
-                                if caching {
-                                    tempest.cache_station_lightning_event(event.clone());
-                                }
-
-                                // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
-                                    let _ = tx.send(EventType::Lightning(event)).await.inspect_err(
-                                        |e| {
-                                            eprintln!("Unable to send {e:?}");
-                                        },
-                                    );
-                                }
-                            }
-                            Err(e) => eprintln!("Error : {e}"),
-                        }
-                    }
-                    // Device status event
-                    Some("device_status") => {
-                        let evt: Result<DeviceStatusEvent, Error> = serde_json::from_value(json);
-
-                        match evt {
-                            Ok(event) => {
-                                if caching {
-                                    tempest.cache_station_device_status(event.clone());
-                                }
-
-                                // send event if no serial number provided or on a match
-                                if station_filter.clone().is_none_or(|stations| {
-                                    stations.contains(&event.get_serial_number())
-                                }) {
-                                    let _ = tx
-                                        .send(EventType::DeviceStatus(event))
-                                        .await
-                                        .inspect_err(|e| {
-                                            eprintln!("Unable to send {e:?}");
-                                        });
-                                }
-                            }
-                            Err(e) => eprintln!("Error : {e}"),
-                        }
-                    }
-                    _ => {
-                        eprintln!("Unknown event type received");
-                    }
-                };
+                if is_wanted(&station_filter, event.serial_number()) {
+                    send_event(&tx, event, caching).await;
+                }
             }
         });
 
-        (tempest_clone, rx)
+        rx
     }
+}
+
+/// Check if an event passes the serial number filter. Without a filter, every event passes.
+fn is_wanted(filter: &Option<Vec<String>>, serial_number: &str) -> bool {
+    filter
+        .as_ref()
+        .is_none_or(|wanted| wanted.iter().any(|sn| sn == serial_number))
+}
+
+/// Send an event to the receiver
+///
+/// With caching on, an event is dropped if the channel is full, so that an unread receiver cannot stop
+/// cache updates. Without caching, this waits until the receiver makes space.
+///
+/// Errors from a dropped receiver are ignored, because the listener checks for that before each packet.
+async fn send_event(tx: &Sender<EventType>, event: EventType, caching: bool) {
+    if !caching {
+        let _ = tx.send(event).await;
+    } else if let Err(TrySendError::Full(_)) = tx.try_send(event) {
+        debug!("Dropping an event because the receiver is full");
+    }
+}
+
+/// Receive a packet, or return `None` as soon as the event receiver is dropped
+async fn recv_unless_closed(
+    socket: &UdpSocket,
+    buffer: &mut [u8],
+    tx: &Sender<EventType>,
+) -> Option<io::Result<(usize, SocketAddr)>> {
+    let mut closed = pin!(tx.closed());
+    let mut received = pin!(socket.recv_from(buffer));
+
+    poll_fn(|cx| {
+        if closed.as_mut().poll(cx).is_ready() {
+            return Poll::Ready(None);
+        }
+
+        received.as_mut().poll(cx).map(Some)
+    })
+    .await
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
-    use crate::mock::MockSender;
-    use crate::test_common::*;
+    use crate::common::mock::MockSender;
+    use crate::common::payloads::*;
+    use serde_json::json;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::Duration;
+    use tokio::time::timeout;
 
     async fn test_setup(caching: bool) -> (MockSender, Tempest, Receiver<EventType>, u16) {
         let mock = MockSender::bind();
 
         let (tempest, receiver) =
             Tempest::listen_udp_internal(Some(Ipv4Addr::new(127, 0, 0, 1)), Some(0), caching, None)
-                .await;
+                .await
+                .expect("Unable to bind to a free port");
 
         let port: u16 = tempest
             .recv
@@ -979,6 +795,19 @@ mod test {
     }
 
     #[tokio::test]
+    async fn cache_rain_event_after_observation() {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+
+        mock.send(get_station_observation_payload(), port);
+        receiver.recv().await;
+        assert_eq!(tempest.get_prev_rain_start("ST-00000512"), None);
+
+        mock.send(get_rain_payload(), port);
+        receiver.recv().await;
+        assert_eq!(tempest.get_prev_rain_start("ST-00000512"), Some(1493322445));
+    }
+
+    #[tokio::test]
     async fn cache_air_event_only() {
         let (mock, tempest, mut receiver, port) = test_setup(true).await;
 
@@ -997,8 +826,7 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        println!("Assert");
-        assert_eq!(tempest.get_lux("ST-00000512"), Some(9000.0));
+        assert_eq!(tempest.get_illuminance("ST-00000512"), Some(9000.0));
     }
 
     #[tokio::test]
@@ -1053,7 +881,7 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_wind_avg("ST-00000512"), Some(0.27));
+        assert_eq!(tempest.get_wind_avg("ST-00000512"), Some(0.22));
     }
 
     #[tokio::test]
@@ -1075,7 +903,7 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_wind_direction("ST-00000512"), Some(3.0));
+        assert_eq!(tempest.get_wind_direction("ST-00000512"), Some(144.0));
     }
 
     #[tokio::test]
@@ -1116,14 +944,14 @@ mod test {
     }
 
     #[tokio::test]
-    async fn get_lux() {
+    async fn get_illuminance() {
         let (mock, tempest, mut receiver, port) = test_setup(true).await;
 
         let payload = get_station_observation_payload();
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_lux("ST-00000512"), Some(328.0));
+        assert_eq!(tempest.get_illuminance("ST-00000512"), Some(328.0));
     }
 
     #[tokio::test]
@@ -1149,14 +977,14 @@ mod test {
     }
 
     #[tokio::test]
-    async fn get_rain_prev_min() {
+    async fn get_rain_amount_prev_min() {
         let (mock, tempest, mut receiver, port) = test_setup(true).await;
 
         let payload = get_station_observation_payload();
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_rain_prev_min("ST-00000512"), Some(0.0));
+        assert_eq!(tempest.get_rain_amount_prev_min("ST-00000512"), Some(0.0));
     }
 
     #[tokio::test]
@@ -1181,18 +1009,21 @@ mod test {
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_lightning_avg_distance("ST-00000512"), Some(0.0));
+        assert_eq!(
+            tempest.get_lightning_avg_distance("ST-00000512"),
+            Some(15.0)
+        );
     }
 
     #[tokio::test]
-    async fn get_lightning_count() {
+    async fn get_lightning_strike_count() {
         let (mock, tempest, mut receiver, port) = test_setup(true).await;
 
         let payload = get_station_observation_payload();
         mock.send(payload.clone(), port);
         receiver.recv().await;
 
-        assert_eq!(tempest.get_lightning_count("ST-00000512"), Some(0.0));
+        assert_eq!(tempest.get_lightning_strike_count("ST-00000512"), Some(2.0));
     }
 
     #[tokio::test]
@@ -1241,5 +1072,369 @@ mod test {
         receiver.recv().await;
 
         assert_eq!(tempest.get_lightning_energy("ST-00000512"), Some(3848));
+    }
+
+    /// Every event type with fewer values than the UDP reference defines
+    fn short_payloads() -> Vec<Vec<u8>> {
+        [
+            json!({"serial_number":"ST-1","type":"obs_st","hub_sn":"HB-1","obs":[],"firmware_revision":1}),
+            json!({"serial_number":"ST-1","type":"obs_st","hub_sn":"HB-1","obs":[[]],"firmware_revision":1}),
+            json!({"serial_number":"ST-1","type":"obs_st","hub_sn":"HB-1","obs":[[1]],"firmware_revision":1}),
+            json!({"serial_number":"AR-1","type":"obs_air","hub_sn":"HB-1","obs":[[1]],"firmware_revision":1}),
+            json!({"serial_number":"SK-1","type":"obs_sky","hub_sn":"HB-1","obs":[[]],"firmware_revision":1}),
+            json!({"serial_number":"ST-1","type":"evt_precip","hub_sn":"HB-1","evt":[]}),
+            json!({"serial_number":"ST-1","type":"evt_strike","hub_sn":"HB-1","evt":[1, 2]}),
+            json!({"serial_number":"ST-1","type":"rapid_wind","hub_sn":"HB-1","ob":[1.0, 2.0]}),
+            json!({"serial_number":"HB-1","type":"hub_status","firmware_revision":"1","uptime":1,"rssi":-1,"timestamp":1,"reset_flags":"POR","seq":1,"radio_stats":[],"mqtt_stats":[]}),
+        ]
+        .iter()
+        .map(|payload| serde_json::to_vec(payload).expect("Failed to convert JSON to vector"))
+        .collect()
+    }
+
+    /// Short packets must not stop the listener or panic in the code that reads the events
+    async fn survives_short_packets(caching: bool) {
+        let (mock, _tempest, mut receiver, port) = test_setup(caching).await;
+
+        // send each packet twice to cover both adding to and updating the cache
+        for payload in short_payloads() {
+            mock.send(payload.clone(), port);
+            mock.send(payload, port);
+        }
+        mock.send(get_station_observation_payload(), port);
+
+        loop {
+            let event = timeout(Duration::from_secs(5), receiver.recv())
+                .await
+                .expect("Timed out waiting for the valid observation")
+                .expect("Listener stopped after a short packet");
+
+            match event {
+                EventType::Observation(event) => {
+                    let _ = event.to_string();
+                    if event.serial_number() == "ST-00000512" {
+                        return;
+                    }
+                }
+                EventType::Air(event) => drop(event.to_string()),
+                EventType::Sky(event) => drop(event.to_string()),
+                EventType::HubStatus(event) => drop(event.to_string()),
+                event => panic!("Short event was not rejected: {event:?}"),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn short_packets_with_cache() {
+        survives_short_packets(true).await;
+    }
+
+    #[tokio::test]
+    async fn short_packets_without_cache() {
+        survives_short_packets(false).await;
+    }
+
+    /// Wait until the port is free, which shows that the listener stopped and closed its socket
+    async fn port_is_released(port: u16) -> bool {
+        for _ in 0..100 {
+            if std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, port)).is_ok() {
+                return true;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        false
+    }
+
+    #[tokio::test]
+    async fn listener_stops_when_receiver_is_dropped() {
+        let (_mock, tempest, receiver, port) = test_setup(false).await;
+
+        drop(tempest);
+        drop(receiver);
+
+        assert!(port_is_released(port).await);
+    }
+
+    #[tokio::test]
+    async fn cache_updates_without_receiver_until_tempest_is_dropped() {
+        let (mock, tempest, receiver, port) = test_setup(true).await;
+        drop(receiver);
+
+        // the cache still works without a receiver
+        mock.send(get_station_observation_payload(), port);
+        timeout(Duration::from_secs(5), async {
+            while tempest.station_count() == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("Cache was not updated after the receiver was dropped");
+
+        // the listener stops at the next packet once nothing can read the cache
+        drop(tempest);
+        mock.send(get_station_observation_payload(), port);
+        assert!(port_is_released(port).await);
+    }
+
+    #[tokio::test]
+    async fn cache_updates_when_receiver_is_not_read() {
+        let (mock, tempest, _receiver, port) = test_setup(true).await;
+
+        // fill the channel
+        for _ in 0..CHANNEL_CAPACITY + 1 {
+            mock.send(get_rapidwind_payload(), port);
+            tokio::task::yield_now().await;
+        }
+
+        mock.send(get_secondary_station_observation_payload(), port);
+
+        timeout(Duration::from_secs(5), async {
+            while tempest.get_station_by_sn("ST-00000513").is_none() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .expect("Cache stopped updating when the channel was full");
+    }
+
+    #[test]
+    fn filter_matches_serial_numbers() {
+        let filter = Some(vec!["ST-1".to_string(), "ST-2".to_string()]);
+
+        assert!(is_wanted(&None, "ST-3"));
+        assert!(is_wanted(&filter, "ST-2"));
+        assert!(!is_wanted(&filter, "ST-3"));
+    }
+
+    #[tokio::test]
+    async fn port_in_use_returns_error() {
+        let (_mock, _tempest, _receiver, port) = test_setup(false).await;
+
+        let result =
+            Tempest::listen_udp_internal(Some(Ipv4Addr::LOCALHOST), Some(port), false, None).await;
+
+        assert_eq!(
+            result.err().map(|e| e.kind()),
+            Some(io::ErrorKind::AddrInUse)
+        );
+    }
+
+    #[tokio::test]
+    async fn null_values_do_not_discard_observations() {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+
+        for payload in [
+            json!({"serial_number":"ST-1","type":"obs_st","hub_sn":"HB-1","firmware_revision":129,"obs":[
+                [1588948614,0.18,0.22,0.27,144,6,1017.57,null,50.26,328,0.03,3,0.0,null,15,2,2.410,1]
+            ]}),
+            json!({"serial_number":"AR-1","type":"obs_air","hub_sn":"HB-1","firmware_revision":17,"obs":[
+                [1493164835,835.0,null,50.26,0,0,3.46,1]
+            ]}),
+        ] {
+            let payload = serde_json::to_vec(&payload).expect("Failed to convert JSON to vector");
+            // the second packet updates the station that the first packet added
+            for _ in 0..2 {
+                mock.send(payload.clone(), port);
+                timeout(Duration::from_secs(1), receiver.recv())
+                    .await
+                    .expect("Observation with a null value was discarded");
+            }
+        }
+
+        for serial_number in ["ST-1", "AR-1"] {
+            assert_eq!(tempest.get_air_temperature(serial_number), None);
+            assert_eq!(
+                tempest
+                    .get_station_by_sn(serial_number)
+                    .and_then(|station| station.relative_humidity),
+                Some(50.26)
+            );
+        }
+        assert_eq!(tempest.get_precipitation_type("ST-1"), None);
+    }
+
+    #[tokio::test]
+    async fn large_hub_stats_do_not_discard_hub_status() {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+
+        let payload = json!({
+            "serial_number": "HB-1", "type": "hub_status", "firmware_revision": "35",
+            "uptime": 1670133, "rssi": -62, "timestamp": 1495724691, "reset_flags": "POR", "seq": 48,
+            "fs": [1, 0, 15675411, 524288],
+            "radio_stats": [2, 70000, 0, 3, 2839],
+            "mqtt_stats": [300, 0]
+        });
+        mock.send(
+            serde_json::to_vec(&payload).expect("Failed to convert JSON to vector"),
+            port,
+        );
+        timeout(Duration::from_secs(1), receiver.recv())
+            .await
+            .expect("Hub status with large values was discarded");
+
+        let hub = tempest.get_hub_by_sn("HB-1").expect("Hub was not cached");
+        assert_eq!(hub.radio_stats.reboot_count, 70000);
+        assert_eq!(hub.mqtt_stats, vec![300, 0]);
+    }
+
+    /// Run `check` in another thread while the listener caches `payloads` many times
+    async fn check_during_updates(
+        payloads: [serde_json::Value; 2],
+        check: impl Fn(&Tempest) -> bool + Send + 'static,
+    ) -> bool {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+        let payloads =
+            payloads.map(|p| serde_json::to_vec(&p).expect("Failed to convert JSON to vector"));
+
+        mock.send(payloads[0].clone(), port);
+        receiver.recv().await;
+
+        let done = Arc::new(AtomicBool::new(false));
+        let reader = std::thread::spawn({
+            let done = done.clone();
+            move || {
+                while !done.load(Ordering::Relaxed) {
+                    if !check(&tempest) {
+                        return false;
+                    }
+                }
+                true
+            }
+        });
+
+        for i in 0..2000 {
+            mock.send(payloads[i % 2].clone(), port);
+            timeout(Duration::from_secs(5), receiver.recv())
+                .await
+                .expect("Timed out waiting for the event");
+        }
+        done.store(true, Ordering::Relaxed);
+
+        reader.join().expect("The reader panicked")
+    }
+
+    #[tokio::test]
+    async fn readers_never_see_a_partly_updated_station() {
+        // pressure, temperature and humidity have the same value in each packet
+        let payload = |v: u32| {
+            json!({"serial_number":"AR-1","type":"obs_air","hub_sn":"HB-1","firmware_revision":17,
+                "obs":[[1493164835, v, v, v, 0, 0, 3.46, 1]]})
+        };
+
+        let consistent = check_during_updates([payload(1), payload(2)], |tempest| {
+            let station = tempest
+                .get_station_by_sn("AR-1")
+                .expect("Station disappeared");
+            station.station_pressure == station.air_temperature
+                && station.air_temperature == station.relative_humidity
+        })
+        .await;
+
+        assert!(consistent, "A reader saw old and new values together");
+    }
+
+    #[tokio::test]
+    async fn hubs_stay_in_the_cache_during_updates() {
+        let payload = |uptime: u32| {
+            json!({"serial_number":"HB-1","type":"hub_status","firmware_revision":"35",
+                "uptime":uptime,"rssi":-62,"timestamp":1,"reset_flags":"POR","seq":1,
+                "radio_stats":[2, 1, 0, 3, 2839],"mqtt_stats":[1, 0]})
+        };
+
+        let present =
+            check_during_updates([payload(1), payload(2)], |tempest| tempest.hub_count() == 1)
+                .await;
+
+        assert!(present, "A hub disappeared during an update");
+    }
+
+    #[tokio::test]
+    async fn cache_updates_match_new_stations() {
+        for payload in [
+            get_station_observation_payload(),
+            get_air_payload(),
+            get_sky_payload(),
+            get_rapidwind_payload(),
+            get_rain_payload(),
+            get_lightning_payload(),
+            get_device_payload(),
+        ] {
+            let (mock, tempest, mut receiver, port) = test_setup(true).await;
+            let mut stations = Vec::new();
+
+            for _ in 0..2 {
+                mock.send(payload.clone(), port);
+                receiver.recv().await.expect("Listener stopped");
+                assert_eq!(tempest.station_count(), 1);
+                stations.push(format!(
+                    "{:?}",
+                    tempest.read_inner().stations_cached.first()
+                ));
+            }
+
+            assert_eq!(stations[0], stations[1]);
+        }
+    }
+
+    #[test]
+    fn a_full_cache_ignores_new_serial_numbers() {
+        let station = |sn: usize, timestamp: u64| json!({"serial_number":format!("ST-{sn}"),"type":"evt_precip","hub_sn":"HB-1","evt":[timestamp]});
+        let hub = |sn: usize, uptime: u64| {
+            json!({"serial_number":format!("HB-{sn}"),"type":"hub_status","firmware_revision":"35",
+                "uptime":uptime,"rssi":-62,"timestamp":1,"reset_flags":"POR","seq":1,
+                "radio_stats":[2, 1, 0, 3, 2839],"mqtt_stats":[1, 0]})
+        };
+        let mut inner = Inner::new();
+        let mut update = |payload: serde_json::Value| {
+            inner.update(EventType::parse(payload.to_string().as_bytes()).expect("Invalid packet"));
+        };
+
+        // fill the cache, and then send one more station and hub
+        for sn in 0..=MAX_CACHED {
+            update(station(sn, 1));
+            update(hub(sn, 1));
+        }
+        // the first and the last known device still get updates
+        for sn in [0, MAX_CACHED - 1] {
+            update(station(sn, 2));
+            update(hub(sn, 2));
+        }
+
+        let (stations, hubs) = (&inner.stations_cached, &inner.hubs_cached);
+        assert_eq!((stations.len(), hubs.len()), (MAX_CACHED, MAX_CACHED));
+        for index in [0, MAX_CACHED - 1] {
+            assert_eq!(stations[index].serial_number, format!("ST-{index}"));
+            assert_eq!(stations[index].prev_rain_timestamp, Some(2));
+            assert_eq!(hubs[index].serial_number, format!("HB-{index}"));
+            assert_eq!(hubs[index].uptime, 2);
+        }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_broken_socket_stops_the_listener() {
+        use std::net::{TcpListener, TcpStream};
+        use std::os::fd::OwnedFd;
+
+        // a TCP listener with a waiting connection is ready to read, but each read returns an error
+        let broken = TcpListener::bind("127.0.0.1:0").expect("Unable to bind");
+        let address = broken.local_addr().expect("Unable to get the address");
+        let _connection = TcpStream::connect(address).expect("Unable to connect");
+        broken
+            .set_nonblocking(true)
+            .expect("Unable to set nonblocking");
+        let socket = UdpSocket::from_std(OwnedFd::from(broken).into()).expect("Invalid socket");
+
+        let tempest = Tempest {
+            recv: Arc::new(socket),
+            inner: Arc::new(RwLock::new(Inner::new())),
+        };
+        let mut receiver = tempest.start(true, None);
+
+        let event = timeout(Duration::from_secs(5), receiver.recv())
+            .await
+            .expect("The listener did not stop");
+        assert!(event.is_none());
     }
 }

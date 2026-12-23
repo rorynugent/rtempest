@@ -2,7 +2,38 @@
 
 ## [Unreleased]
 
-[Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
+## [0.2.0] - 2026-12-22
+
+- Fix the first cached observation from a station. The wind average, wind direction, lightning count and lightning distance were incorrect.
+- Fix a panic that stopped the listener. A packet with too few values caused the panic.
+- Fix `get_prev_rain_start`. It returned `None` if the station was already in the cache.
+- Fix the hub serial number of a station that the cache adds from a rain event. It was the serial number of the station.
+- Fix the radio status of a cached hub. An unknown status is now `Unknown`, not `RadioOff` or `RadioActive`.
+- Update each cached station and hub in one step. Before, the application could read old and new values together.
+- Limit the cache to 256 stations and 256 hubs. When the cache is full, it ignores new serial numbers and continues to update the known ones.
+- Do not print to the terminal. The crate now sends its messages to the `log` crate.
+- Stop the listener after 100 receive errors in a row. Before, a broken socket caused an endless loop.
+- Stop the listener and release the port when no code uses the data.
+- Update the cache even if the application does not read the receiver. With the cache on, the receiver holds a maximum of 256 unread events. When it is full, the listener discards new events.
+- **Breaking:** Observation timestamps are now `u64`. The `f32` timestamps had an error of up to 64 seconds.
+- **Breaking:** Remove the `get_` prefix from the event accessors. For example, `get_timestamp` is now `timestamp`. Text accessors now return `&str`.
+- **Breaking:** Use the same full name for each value:
+  - `ObservationEvent::get_rh` is now `relative_humidity`.
+  - `ObservationAirEvent::get_lightning_count` is now `lightning_strike_count`.
+  - `ObservationSkyEvent::get_rain_prev_min` is now `rain_amount_prev_min`.
+  - `Tempest::get_lux` is now `get_illuminance`.
+  - `Tempest::get_lightning_count` is now `get_lightning_strike_count`.
+  - `Tempest::get_rain_prev_min` is now `get_rain_amount_prev_min`.
+- **Breaking:** The `listen_udp` functions now return an `io::Result`. They return an error if the port is not available. Before, they caused a panic.
+- **Breaking:** Accept `null` values in `ObservationEvent` and `ObservationAirEvent`. Before, one `null` value discarded the full observation. The accessors now return `Ok(None)` for a `null` value, but `precip_type` returns an error.
+- **Breaking:** The radio and MQTT statistics of a hub are now `u32`. Before, a large value discarded the full hub event.
+- **Breaking:** Remove `mock`, `test_common` and `Inner` from the public API. They were only for tests and internal use.
+- **Breaking:** The public enums are now `#[non_exhaustive]`. Add a `_` arm to each `match` on these enums.
+- Add `Tempest::builder`. Use it to set the address, the port, the station filter and the cache.
+- Add `Tempest::local_addr`. It returns the address and the port of the listener.
+- `EventError` now implements `std::error::Error`.
+- Add `EventType::serial_number`. It returns the serial number of the station or hub.
+- Add the units to the documentation, and add a code example to the README.
 
 ## [0.1.2] - 2026-12-22
 
@@ -11,12 +42,13 @@
 - Reduce `tokio` features to `net`, `rt` and `sync`. If you relied on this crate to enable `macros` or `rt-multi-thread`, enable them in your own `Cargo.toml`
 - Set minimum supported Rust version to 1.85
 
-[0.1.2]: https://github.com/rorynugent/rtempest/compare/0.1.1...0.1.2
-
 ## [0.1.1] - 2026-01-12
 
 - Dependency updates
 - Update Cargo.toml
 - Clippy fixes from toolchain update
 
+[Unreleased]: https://github.com/rorynugent/rtempest/compare/0.2.0...HEAD
+[0.2.0]: https://github.com/rorynugent/rtempest/compare/0.1.2...0.2.0
+[0.1.2]: https://github.com/rorynugent/rtempest/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/rorynugent/rtempest/compare/1a31c4dad9c4dc5c3c54730cdbd554b718b8d225...0.1.1
