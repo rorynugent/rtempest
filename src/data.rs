@@ -125,21 +125,35 @@ pub struct Station {
     pub hub_sn: String,
     pub firmware_revision: Option<u16>,
     pub serial_number: String,
+    /// Volts
     pub battery_voltage: Option<f32>,
     // common weather data
+    /// °C
     pub air_temperature: Option<f32>,
+    /// MB (millibars)
     pub station_pressure: Option<f32>,
+    /// %
     pub relative_humidity: Option<f32>,
     pub lightning_strike_count: Option<f32>,
+    /// km
     pub lightning_strike_avg_distance: Option<f32>,
+    /// Lux
     pub illuminance: Option<f32>,
+    /// UV index
     pub uv: Option<f32>,
+    /// mm
     pub rain_amount_prev_minute: Option<f32>,
+    /// Unix time, seconds
     pub prev_rain_timestamp: Option<u64>,
+    /// m/s
     pub wind_lull: Option<f32>,
+    /// m/s
     pub wind_avg: Option<f32>,
+    /// m/s
     pub wind_gust: Option<f32>,
+    /// Degrees
     pub wind_direction: Option<f32>,
+    /// W/m²
     pub solar_radiation: Option<f32>,
     pub precipitation_type: Option<PrecipitationType>,
     // events
@@ -439,14 +453,17 @@ impl fmt::Display for RainStartEvent {
 }
 
 impl RainStartEvent {
+    /// Serial number of the station
     pub fn serial_number(&self) -> &str {
         &self.serial_number
     }
 
+    /// Serial number of the hub that the station reports to
     pub fn hub_sn(&self) -> &str {
         &self.hub_sn
     }
 
+    /// Time of the start of the rain (Unix time, seconds)
     pub fn timestamp(&self) -> u64 {
         self.evt[0]
     }
@@ -477,22 +494,27 @@ impl fmt::Display for LightningStrikeEvent {
 }
 
 impl LightningStrikeEvent {
+    /// Serial number of the station
     pub fn serial_number(&self) -> &str {
         &self.serial_number
     }
 
+    /// Serial number of the hub that the station reports to
     pub fn hub_sn(&self) -> &str {
         &self.hub_sn
     }
 
+    /// Time of the lightning strike (Unix time, seconds)
     pub fn timestamp(&self) -> u64 {
         self.evt[0]
     }
 
+    /// Distance of the lightning strike (km)
     pub fn strike_distance(&self) -> u64 {
         self.evt[1]
     }
 
+    /// Energy of the lightning strike. The API does not give a unit.
     pub fn strike_energy(&self) -> u64 {
         self.evt[2]
     }
@@ -523,21 +545,26 @@ impl fmt::Display for RapidWindEvent {
 }
 
 impl RapidWindEvent {
+    /// Serial number of the station
     pub fn serial_number(&self) -> &str {
         &self.serial_number
     }
+    /// Serial number of the hub that the station reports to
     pub fn hub_sn(&self) -> &str {
         &self.hub_sn
     }
 
+    /// Time of the wind measurement (Unix time, seconds)
     pub fn timestamp(&self) -> u64 {
         self.ob[0] as u64
     }
 
+    /// Wind speed (m/s)
     pub fn wind_speed_mps(&self) -> f32 {
         self.ob[1] as f32
     }
 
+    /// Wind direction (degrees)
     pub fn wind_direction(&self) -> u16 {
         self.ob[2] as u16
     }
@@ -574,18 +601,22 @@ impl fmt::Display for ObservationAirEvent {
 }
 
 impl ObservationAirEvent {
+    /// Serial number of the station
     pub fn serial_number(&self) -> &str {
         &self.serial_number
     }
 
+    /// Serial number of the hub that the station reports to
     pub fn hub_sn(&self) -> &str {
         &self.hub_sn
     }
 
+    /// Firmware revision of the station
     pub fn firmware_revision(&self) -> u16 {
         self.firmware_revision
     }
 
+    /// Time of the observation (Unix time, seconds)
     pub fn timestamp(&self) -> Result<Option<u64>, EventError> {
         let data = value_at(&self.obs, 0).ok_or_else(|| {
             debug!(
@@ -598,6 +629,7 @@ impl ObservationAirEvent {
         Ok(data.map(|value| value as u64))
     }
 
+    /// Station pressure (MB, millibars)
     pub fn station_pressure(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 1).ok_or_else(|| {
             debug!(
@@ -610,6 +642,7 @@ impl ObservationAirEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Air temperature (°C)
     pub fn air_temperature(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 2).ok_or_else(|| {
             debug!(
@@ -622,6 +655,7 @@ impl ObservationAirEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Relative humidity (%)
     pub fn relative_humidity(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 3).ok_or_else(|| {
             debug!(
@@ -634,6 +668,7 @@ impl ObservationAirEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Lightning strike count
     pub fn lightning_strike_count(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 4).ok_or_else(|| {
             debug!(
@@ -646,6 +681,7 @@ impl ObservationAirEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Average distance of the lightning strikes (km)
     pub fn lightning_avg_distance(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 5).ok_or_else(|| {
             debug!(
@@ -658,6 +694,7 @@ impl ObservationAirEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Battery voltage (V)
     pub fn battery_voltage(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 6).ok_or_else(|| {
             debug!(
@@ -670,6 +707,7 @@ impl ObservationAirEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Time between reports (minutes)
     pub fn report_interval(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 7).ok_or_else(|| {
             debug!(
@@ -707,18 +745,22 @@ impl fmt::Display for ObservationSkyEvent {
 }
 
 impl ObservationSkyEvent {
+    /// Serial number of the station
     pub fn serial_number(&self) -> &str {
         &self.serial_number
     }
 
+    /// Serial number of the hub that the station reports to
     pub fn hub_sn(&self) -> &str {
         &self.hub_sn
     }
 
+    /// Firmware revision of the station
     pub fn firmware_revision(&self) -> u16 {
         self.firmware_revision
     }
 
+    /// Time of the observation (Unix time, seconds)
     pub fn timestamp(&self) -> Result<Option<u64>, EventError> {
         match value_at(&self.obs, 0) {
             Some(value) => Ok(value.map(|value| value as u64)),
@@ -732,6 +774,7 @@ impl ObservationSkyEvent {
         }
     }
 
+    /// Illuminance (lux)
     pub fn illuminance(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 1).ok_or_else(|| {
             debug!(
@@ -742,6 +785,7 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// UV index
     pub fn uv(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 2).ok_or_else(|| {
             debug!(
@@ -752,6 +796,7 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// Rain in the previous minute (mm)
     pub fn rain_amount_prev_min(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 3).ok_or_else(|| {
             debug!(
@@ -762,6 +807,7 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// Wind lull, the minimum 3 second sample (m/s)
     pub fn wind_lull(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 4).ok_or_else(|| {
             debug!(
@@ -772,6 +818,7 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// Average wind speed in the report interval (m/s)
     pub fn wind_avg(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 5).ok_or_else(|| {
             debug!(
@@ -782,6 +829,7 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// Wind gust, the maximum 3 second sample (m/s)
     pub fn wind_gust(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 6).ok_or_else(|| {
             debug!(
@@ -792,6 +840,7 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// Wind direction (degrees)
     pub fn wind_direction(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 7).ok_or_else(|| {
             debug!(
@@ -802,6 +851,7 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// Battery voltage (V)
     pub fn battery_voltage(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 8).ok_or_else(|| {
             debug!(
@@ -812,6 +862,7 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// Time between reports (minutes)
     pub fn report_interval(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 9).ok_or_else(|| {
             debug!(
@@ -822,6 +873,7 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// Solar radiation (W/m²)
     pub fn solar_radiation(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 10).ok_or_else(|| {
             debug!(
@@ -832,6 +884,7 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// Rain since the start of the local day (mm)
     pub fn local_day_rain_accum(&self) -> Result<Option<f32>, EventError> {
         optional_f32_at(&self.obs, 11).ok_or_else(|| {
             debug!(
@@ -842,6 +895,10 @@ impl ObservationSkyEvent {
         })
     }
 
+    /// Precipitation type
+    ///
+    /// Returns an error if the value is `null`, missing or unknown. `PrecipitationType::None` means that the
+    /// station reported no precipitation.
     pub fn precip_type(&self) -> Result<PrecipitationType, EventError> {
         match self
             .obs
@@ -869,6 +926,7 @@ impl ObservationSkyEvent {
         }
     }
 
+    /// Time between wind samples (seconds)
     pub fn wind_sample_interval(&self) -> Result<Option<f32>, EventError> {
         match optional_f32_at(&self.obs, 13) {
             Some(value) => Ok(value),
@@ -924,18 +982,22 @@ impl fmt::Display for ObservationEvent {
 }
 
 impl ObservationEvent {
+    /// Serial number of the station
     pub fn serial_number(&self) -> &str {
         &self.serial_number
     }
 
+    /// Serial number of the hub that the station reports to
     pub fn hub_sn(&self) -> &str {
         &self.hub_sn
     }
 
+    /// Firmware revision of the station
     pub fn firmware_revision(&self) -> u16 {
         self.firmware_revision
     }
 
+    /// Time of the observation (Unix time, seconds)
     pub fn timestamp(&self) -> Result<Option<u64>, EventError> {
         let data = value_at(&self.obs, 0).ok_or_else(|| {
             debug!(
@@ -948,6 +1010,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as u64))
     }
 
+    /// Wind lull, the minimum 3 second sample (m/s)
     pub fn wind_lull(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 1).ok_or_else(|| {
             debug!(
@@ -960,6 +1023,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Average wind speed in the report interval (m/s)
     pub fn wind_avg(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 2).ok_or_else(|| {
             debug!(
@@ -972,6 +1036,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Wind gust, the maximum 3 second sample (m/s)
     pub fn wind_gust(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 3).ok_or_else(|| {
             debug!(
@@ -984,6 +1049,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Wind direction (degrees)
     pub fn wind_direction(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 4).ok_or_else(|| {
             debug!(
@@ -996,6 +1062,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Time between wind samples (seconds)
     pub fn wind_sample_interval(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 5).ok_or_else(|| {
             debug!(
@@ -1008,6 +1075,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Station pressure (MB, millibars)
     pub fn station_pressure(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 6).ok_or_else(|| {
             debug!(
@@ -1020,6 +1088,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Air temperature (°C)
     pub fn air_temperature(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 7).ok_or_else(|| {
             debug!(
@@ -1032,6 +1101,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Relative humidity (%)
     pub fn relative_humidity(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 8).ok_or_else(|| {
             debug!(
@@ -1044,6 +1114,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Illuminance (lux)
     pub fn illuminance(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 9).ok_or_else(|| {
             debug!(
@@ -1056,6 +1127,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// UV index
     pub fn uv(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 10).ok_or_else(|| {
             debug!(
@@ -1068,6 +1140,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Solar radiation (W/m²)
     pub fn solar_radiation(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 11).ok_or_else(|| {
             debug!(
@@ -1080,6 +1153,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Rain in the previous minute (mm)
     pub fn rain_amount_prev_min(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 12).ok_or_else(|| {
             debug!(
@@ -1092,6 +1166,10 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Precipitation type
+    ///
+    /// Returns an error if the value is `null`, missing or unknown. `PrecipitationType::None` means that the
+    /// station reported no precipitation.
     pub fn precip_type(&self) -> Result<PrecipitationType, EventError> {
         let data = value_at(&self.obs, 13).flatten().ok_or_else(|| {
             debug!(
@@ -1113,6 +1191,7 @@ impl ObservationEvent {
         }
     }
 
+    /// Average distance of the lightning strikes (km)
     pub fn lightning_avg_distance(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 14).ok_or_else(|| {
             debug!(
@@ -1125,6 +1204,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Lightning strike count
     pub fn lightning_strike_count(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 15).ok_or_else(|| {
             debug!(
@@ -1137,6 +1217,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Battery voltage (V)
     pub fn battery_voltage(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 16).ok_or_else(|| {
             debug!(
@@ -1149,6 +1230,7 @@ impl ObservationEvent {
         Ok(data.map(|value| value as f32))
     }
 
+    /// Time between reports (minutes)
     pub fn report_interval(&self) -> Result<Option<f32>, EventError> {
         let data = value_at(&self.obs, 17).ok_or_else(|| {
             debug!(
@@ -1197,38 +1279,47 @@ impl fmt::Display for DeviceStatusEvent {
 }
 
 impl DeviceStatusEvent {
+    /// Serial number of the station
     pub fn serial_number(&self) -> &str {
         &self.serial_number
     }
 
+    /// Serial number of the hub that the station reports to
     pub fn hub_sn(&self) -> &str {
         &self.hub_sn
     }
 
+    /// Time of the status report (Unix time, seconds)
     pub fn timestamp(&self) -> u64 {
         self.timestamp
     }
 
+    /// Time since the last restart. The API does not give a unit.
     pub fn uptime(&self) -> u64 {
         self.uptime
     }
 
+    /// Battery voltage (V)
     pub fn battery_voltage(&self) -> f32 {
         self.voltage
     }
 
+    /// Firmware revision of the station
     pub fn firmware_revision(&self) -> u16 {
         self.firmware_revision
     }
 
+    /// Signal strength (RSSI) of the station. The API does not give a unit.
     pub fn rssi(&self) -> i16 {
         self.rssi
     }
 
+    /// Signal strength (RSSI) of the hub. The API does not give a unit.
     pub fn hub_rssi(&self) -> i16 {
         self.hub_rssi
     }
 
+    /// Whether debugging is enabled on the station
     pub fn debugging_enabled(&self) -> bool {
         self.debug != 0
     }
@@ -1268,42 +1359,52 @@ impl fmt::Display for HubStatusEvent {
 }
 
 impl HubStatusEvent {
+    /// Time of the status report (Unix time, seconds)
     pub fn timestamp(&self) -> u64 {
         self.timestamp
     }
 
+    /// Serial number of the hub
     pub fn serial_number(&self) -> &str {
         &self.serial_number
     }
 
+    /// Firmware revision of the hub
     pub fn firmware_revision(&self) -> &str {
         &self.firmware_revision
     }
 
+    /// Time since the last restart. The API does not give a unit.
     pub fn uptime(&self) -> u64 {
         self.uptime
     }
 
+    /// Signal strength (RSSI) of the hub. The API does not give a unit.
     pub fn rssi(&self) -> i16 {
         self.rssi
     }
 
+    /// Reasons for the last restart, separated by commas. For example, `BOR` is a brownout reset and `POR` is a power reset.
     pub fn reset_flags(&self) -> &str {
         &self.reset_flags
     }
 
+    /// Version of the radio
     pub fn radio_version(&self) -> u32 {
         self.radio_stats.first().copied().unwrap_or_default()
     }
 
+    /// Number of times that the radio restarted
     pub fn radio_reboot_count(&self) -> u32 {
         self.radio_stats.get(1).copied().unwrap_or_default()
     }
 
+    /// Number of I2C bus errors of the radio
     pub fn radio_i2c_error_count(&self) -> u32 {
         self.radio_stats.get(2).copied().unwrap_or_default()
     }
 
+    /// Status of the radio
     pub fn radio_status(&self) -> RadioStatus {
         match self.radio_stats.get(3) {
             Some(0) => RadioStatus::RadioOff,
@@ -1314,6 +1415,7 @@ impl HubStatusEvent {
         }
     }
 
+    /// Network ID of the radio
     pub fn radio_network_id(&self) -> u32 {
         self.radio_stats.get(4).copied().unwrap_or_default()
     }

@@ -29,6 +29,7 @@
 - Add `Tempest::local_addr`. It returns the address and the port of the listener.
 - `EventError` now implements `std::error::Error`.
 - Add `EventType::serial_number`. It returns the serial number of the station or hub.
+- Add the units to the documentation, and add a code example to the README.
 
 [Unreleased]: https://github.com/rorynugent/rtempest/compare/0.1.2...HEAD
 

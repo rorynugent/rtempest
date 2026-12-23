@@ -259,7 +259,7 @@ impl Tempest {
         stations
     }
 
-    /// Retrieve the most recent battery voltage of a cached station based on the provided station's serial number
+    /// Retrieve the most recent battery voltage (V) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_battery_voltage(&self, serial_number: &str) -> Option<f32> {
@@ -267,7 +267,7 @@ impl Tempest {
             .map(|station| station.battery_voltage)?
     }
 
-    /// Retrieve the most recent wind speed lull of a cached station based on the provided station's serial number
+    /// Retrieve the most recent wind speed lull (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_lull(&self, serial_number: &str) -> Option<f32> {
@@ -275,7 +275,7 @@ impl Tempest {
             .map(|station| station.wind_lull)?
     }
 
-    /// Retrieve the most recent wind speed average of a cached station based on the provided station's serial number
+    /// Retrieve the most recent wind speed average (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_avg(&self, serial_number: &str) -> Option<f32> {
@@ -283,7 +283,7 @@ impl Tempest {
             .map(|station| station.wind_avg)?
     }
 
-    /// Retrieve the most recent wind speed gust of a cached station based on the provided station's serial number
+    /// Retrieve the most recent wind speed gust (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_gust(&self, serial_number: &str) -> Option<f32> {
@@ -291,7 +291,7 @@ impl Tempest {
             .map(|station| station.wind_gust)?
     }
 
-    /// Retrieve the most recent wind direction of a cached station based on the provided station's serial number
+    /// Retrieve the most recent wind direction (degrees) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_direction(&self, serial_number: &str) -> Option<f32> {
@@ -299,7 +299,7 @@ impl Tempest {
             .map(|station| station.wind_direction)?
     }
 
-    /// Retrieve the most recent wind speed of a cached station based on the provided station's serial number
+    /// Retrieve the most recent wind speed (m/s) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_speed(&self, serial_number: &str) -> Option<f32> {
@@ -358,7 +358,7 @@ impl Tempest {
             .map(|station| station.rain_amount_prev_minute)?
     }
 
-    /// Retrieve the timestamp of the previous rain start from a cached station based on the provided station's serial number
+    /// Retrieve the timestamp (Unix time, seconds) of the previous rain start from a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_prev_rain_start(&self, serial_number: &str) -> Option<u64> {
@@ -390,7 +390,7 @@ impl Tempest {
             .map(|station| station.lightning_strike_count)?
     }
 
-    /// Retrieve the most recent lightning strike timestamp of a cached station based on the provided station's serial number
+    /// Retrieve the most recent lightning strike timestamp (Unix time, seconds) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_lightning_timestamp(&self, serial_number: &str) -> Option<u64> {
@@ -412,7 +412,7 @@ impl Tempest {
         )
     }
 
-    /// Retrieve the most recent lightning strike energy (J, joules) of a cached station based on the provided station's serial number
+    /// Retrieve the most recent lightning strike energy (the API does not give a unit) of a cached station based on the provided station's serial number
     ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_lightning_energy(&self, serial_number: &str) -> Option<u64> {
