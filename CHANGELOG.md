@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-27
+
 - Add `Tempest::get_rapid_wind`. It returns the latest rapid wind event, so the speed, direction and time come from one sample.
 - Add notes to the documentation of `get_wind_speed` and `get_wind_direction`. The two values come from different events.
 - Add `Display` for `EventType`. It writes the same text as the event inside.
@@ -60,7 +62,8 @@
 - Update Cargo.toml
 - Clippy fixes from toolchain update
 
-[Unreleased]: https://github.com/rorynugent/rtempest/compare/0.2.1...HEAD
+[Unreleased]: https://github.com/rorynugent/rtempest/compare/0.2.2...HEAD
+[0.2.2]: https://github.com/rorynugent/rtempest/compare/0.2.1...0.2.2
 [0.2.1]: https://github.com/rorynugent/rtempest/compare/0.2.0...0.2.1
 [0.2.0]: https://github.com/rorynugent/rtempest/compare/0.1.2...0.2.0
 [0.1.2]: https://github.com/rorynugent/rtempest/compare/0.1.1...0.1.2
