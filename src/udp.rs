@@ -538,10 +538,10 @@ impl Tempest {
 
         tokio::spawn(async move {
             let mut receive_errors = 0;
+            // each packet overwrites the buffer, and only the first `len` bytes are read
+            let mut recv_buffer: Vec<u8> = vec![0; DEFAULT_BUFFER_SIZE];
 
             loop {
-                let mut recv_buffer: Vec<u8> = vec![0; DEFAULT_BUFFER_SIZE];
-
                 // receive udp packet into buffer
                 let received = if tx.is_closed() {
                     // without a receiver, only a cache that can still be read needs updates
