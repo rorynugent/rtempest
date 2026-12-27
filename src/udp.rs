@@ -334,6 +334,9 @@ impl Tempest {
 
     /// Retrieve the most recent wind direction (degrees) of a cached station based on the provided station's serial number
     ///
+    /// This is the average direction from the latest observation. It does not come from the same sample as
+    /// [`Tempest::get_wind_speed`]. To get both from the same sample, use [`Tempest::get_rapid_wind`].
+    ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_direction(&self, serial_number: &str) -> Option<f32> {
         self.station_value(serial_number, |station| station.wind_direction)
@@ -341,11 +344,23 @@ impl Tempest {
 
     /// Retrieve the most recent wind speed (m/s) of a cached station based on the provided station's serial number
     ///
+    /// This is one sample from the latest rapid wind event. For the direction of the same sample, use
+    /// [`Tempest::get_rapid_wind`].
+    ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_speed(&self, serial_number: &str) -> Option<f32> {
         self.station_value(serial_number, |station| {
             Some(station.wind_event.as_ref()?.wind_speed_mps())
         })
+    }
+
+    /// Retrieve the most recent rapid wind event of a cached station based on the provided station's serial number
+    ///
+    /// The event has the wind speed, direction and time of one sample.
+    ///
+    /// Returns the value as a Some(..) if present otherwise returns a None
+    pub fn get_rapid_wind(&self, serial_number: &str) -> Option<RapidWindEvent> {
+        self.station_value(serial_number, |station| station.wind_event.clone())
     }
 
     /// Retrieve the most recent station pressure (MB, millibars) of a cached station based on the provided station's serial number
@@ -911,6 +926,31 @@ mod test {
         receiver.recv().await;
 
         assert_eq!(tempest.get_wind_speed("ST-00000512"), Some(2.3));
+    }
+
+    #[tokio::test]
+    async fn get_rapid_wind() {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+
+        // an observation has wind values, but it is not a rapid wind event
+        mock.send(get_station_observation_payload(), port);
+        receiver.recv().await;
+        assert_eq!(tempest.get_rapid_wind("ST-00000512"), None);
+
+        mock.send(get_rapidwind_payload(), port);
+        receiver.recv().await;
+
+        let wind = tempest
+            .get_rapid_wind("ST-00000512")
+            .expect("No rapid wind event");
+        assert_eq!(
+            (
+                wind.timestamp(),
+                wind.wind_speed_mps(),
+                wind.wind_direction()
+            ),
+            (1493322445, 2.3, 128)
+        );
     }
 
     #[tokio::test]
