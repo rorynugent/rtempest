@@ -79,22 +79,21 @@ impl Inner {
     ///
     /// Returns `None` if the station is new and the cache is full.
     fn station(&mut self, serial_number: &str) -> Option<&mut Station> {
-        let index = self
+        let position = self
             .stations_cached
             .iter()
             .position(|station| station.serial_number == serial_number);
 
-        if index.is_none() {
-            if self.stations_cached.len() >= MAX_CACHED {
-                return None;
+        let index = match position {
+            Some(index) => index,
+            None if self.stations_cached.len() >= MAX_CACHED => return None,
+            None => {
+                self.stations_cached.push(Station::default());
+                self.stations_cached.len() - 1
             }
-            self.stations_cached.push(Station::default());
-        }
+        };
 
-        match index {
-            Some(index) => self.stations_cached.get_mut(index),
-            None => self.stations_cached.last_mut(),
-        }
+        self.stations_cached.get_mut(index)
     }
 
     /// Replace the hub with the same serial number, or add it if it is new and the cache is not full
@@ -263,13 +262,11 @@ impl Tempest {
     ///
     /// Returns Some(Hub) if the hub is present in the cache, otherwise None
     pub fn get_hub_by_sn(&self, serial_number: &str) -> Option<Hub> {
-        for hub in self.read_inner().hubs_cached.iter() {
-            if hub.serial_number == serial_number {
-                return Some(hub.clone());
-            }
-        }
-
-        None
+        self.read_inner()
+            .hubs_cached
+            .iter()
+            .find(|hub| hub.serial_number == serial_number)
+            .cloned()
     }
 
     /// Retrieve a hub from the cache associated with the provided station
@@ -281,26 +278,17 @@ impl Tempest {
 
     /// Retrieve a station from the cache based on the provided serial number
     pub fn get_station_by_sn(&self, serial_number: &str) -> Option<Station> {
-        for station in self.read_inner().stations_cached.iter() {
-            if station.serial_number == serial_number {
-                return Some(station.clone());
-            }
-        }
-
-        None
+        self.station_value(serial_number, |station| Some(station.clone()))
     }
 
     /// Retrieve a vector of stations from the cache based on the associated hub's serial number
     pub fn get_stations_by_hub_sn(&self, serial_number: &str) -> Vec<Station> {
-        let mut stations: Vec<Station> = Vec::new();
-
-        for station in self.read_inner().stations_cached.iter() {
-            if station.hub_sn == serial_number {
-                stations.push(station.clone());
-            }
-        }
-
-        stations
+        self.read_inner()
+            .stations_cached
+            .iter()
+            .filter(|station| station.hub_sn == serial_number)
+            .cloned()
+            .collect()
     }
 
     /// Read one value of a cached station, without a copy of the full station
@@ -346,6 +334,9 @@ impl Tempest {
 
     /// Retrieve the most recent wind direction (degrees) of a cached station based on the provided station's serial number
     ///
+    /// This is the average direction from the latest observation. It does not come from the same sample as
+    /// [`Tempest::get_wind_speed`]. To get both from the same sample, use [`Tempest::get_rapid_wind`].
+    ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_direction(&self, serial_number: &str) -> Option<f32> {
         self.station_value(serial_number, |station| station.wind_direction)
@@ -353,11 +344,23 @@ impl Tempest {
 
     /// Retrieve the most recent wind speed (m/s) of a cached station based on the provided station's serial number
     ///
+    /// This is one sample from the latest rapid wind event. For the direction of the same sample, use
+    /// [`Tempest::get_rapid_wind`].
+    ///
     /// Returns the value as a Some(..) if present otherwise returns a None
     pub fn get_wind_speed(&self, serial_number: &str) -> Option<f32> {
         self.station_value(serial_number, |station| {
             Some(station.wind_event.as_ref()?.wind_speed_mps())
         })
+    }
+
+    /// Retrieve the most recent rapid wind event of a cached station based on the provided station's serial number
+    ///
+    /// The event has the wind speed, direction and time of one sample.
+    ///
+    /// Returns the value as a Some(..) if present otherwise returns a None
+    pub fn get_rapid_wind(&self, serial_number: &str) -> Option<RapidWindEvent> {
+        self.station_value(serial_number, |station| station.wind_event.clone())
     }
 
     /// Retrieve the most recent station pressure (MB, millibars) of a cached station based on the provided station's serial number
@@ -538,10 +541,10 @@ impl Tempest {
 
         tokio::spawn(async move {
             let mut receive_errors = 0;
+            // each packet overwrites the buffer, and only the first `len` bytes are read
+            let mut recv_buffer: Vec<u8> = vec![0; DEFAULT_BUFFER_SIZE];
 
             loop {
-                let mut recv_buffer: Vec<u8> = vec![0; DEFAULT_BUFFER_SIZE];
-
                 // receive udp packet into buffer
                 let received = if tx.is_closed() {
                     // without a receiver, only a cache that can still be read needs updates
@@ -923,6 +926,31 @@ mod test {
         receiver.recv().await;
 
         assert_eq!(tempest.get_wind_speed("ST-00000512"), Some(2.3));
+    }
+
+    #[tokio::test]
+    async fn get_rapid_wind() {
+        let (mock, tempest, mut receiver, port) = test_setup(true).await;
+
+        // an observation has wind values, but it is not a rapid wind event
+        mock.send(get_station_observation_payload(), port);
+        receiver.recv().await;
+        assert_eq!(tempest.get_rapid_wind("ST-00000512"), None);
+
+        mock.send(get_rapidwind_payload(), port);
+        receiver.recv().await;
+
+        let wind = tempest
+            .get_rapid_wind("ST-00000512")
+            .expect("No rapid wind event");
+        assert_eq!(
+            (
+                wind.timestamp(),
+                wind.wind_speed_mps(),
+                wind.wind_direction()
+            ),
+            (1493322445, 2.3, 128)
+        );
     }
 
     #[tokio::test]

@@ -58,6 +58,22 @@ impl EventType {
     }
 }
 
+impl fmt::Display for EventType {
+    /// Writes the same text as the event inside
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Rain(event) => event.fmt(f),
+            Self::Lightning(event) => event.fmt(f),
+            Self::RapidWind(event) => event.fmt(f),
+            Self::Observation(event) => event.fmt(f),
+            Self::Air(event) => event.fmt(f),
+            Self::Sky(event) => event.fmt(f),
+            Self::DeviceStatus(event) => event.fmt(f),
+            Self::HubStatus(event) => event.fmt(f),
+        }
+    }
+}
+
 impl From<HubStatusEvent> for Hub {
     /// Returns a `Hub` created from `HubStatusEvent`
     fn from(evt: HubStatusEvent) -> Self {
@@ -721,8 +737,8 @@ impl fmt::Display for ObservationSkyEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "ObservationSkyEvent Data (Timestamp: {:?}, Serial Number: {}, Hub Serial Number: {}, Firmware Revision: {})",
-            self.timestamp().unwrap_or_default(),
+            "ObservationSkyEvent Data (Timestamp: {}, Serial Number: {}, Hub Serial Number: {}, Firmware Revision: {})",
+            or_unknown(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
             self.firmware_revision(),
@@ -1816,6 +1832,34 @@ mod test {
             let error = EventType::parse(packet.as_bytes()).expect_err("Packet was accepted");
 
             assert!(error.starts_with(reason), "{error}");
+        }
+    }
+
+    #[test]
+    fn event_type_displays_the_event() {
+        let packet = br#"{"serial_number":"ST-1","type":"evt_precip","hub_sn":"HB-1","evt":[1]}"#;
+        let event = EventType::parse(packet).expect("Invalid packet");
+        let EventType::Rain(rain) = &event else {
+            panic!("Expected a rain event, got {event:?}");
+        };
+
+        assert_eq!(event.to_string(), rain.to_string());
+    }
+
+    #[test]
+    fn sky_event_displays_a_plain_timestamp() {
+        for (obs, timestamp) in [("[[1493321340]]", "1493321340"), ("[[null]]", "unknown")] {
+            let packet = format!(
+                r#"{{"serial_number":"SK-1","type":"obs_sky","hub_sn":"HB-1","obs":{obs},"firmware_revision":29}}"#
+            );
+            let event = EventType::parse(packet.as_bytes()).expect("Invalid packet");
+
+            let text = event.to_string();
+
+            assert!(
+                text.contains(&format!("(Timestamp: {timestamp},")),
+                "{text}"
+            );
         }
     }
 
