@@ -105,6 +105,7 @@ impl From<HubStatusEvent> for Hub {
 pub struct Hub {
     pub serial_number: String,
     pub firmware_revision: String,
+    /// Time since the last restart (seconds)
     pub uptime: u64,
     pub rssi: i16,
     pub timestamp: u64,
@@ -119,12 +120,12 @@ impl fmt::Display for Hub {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "( Serial Number: {}, Firmware Revision: {}, Uptime: {}, RSSI: {}, Timestamp: {}, Reset Flags: {:?}, Seq: {}, Fs: {:?}, {:?}, MQTT Stats: {:?} )",
+            "( Serial Number: {}, Firmware Revision: {}, Uptime: {} s, RSSI: {}, Timestamp: {}, Reset Flags: {:?}, Seq: {}, Fs: {:?}, {:?}, MQTT Stats: {:?} )",
             self.serial_number,
             self.firmware_revision,
             self.uptime,
             self.rssi,
-            self.timestamp,
+            Utc(self.timestamp),
             self.reset_flags,
             self.seq,
             self.fs,
@@ -496,6 +497,45 @@ fn or_unknown<T: fmt::Display>(value: Result<Option<T>, EventError>) -> String {
     }
 }
 
+/// Unix time (seconds), shown as a date and time in UTC
+struct Utc(u64);
+
+impl fmt::Display for Utc {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let (days, seconds) = (self.0 / 86_400, self.0 % 86_400);
+
+        // Convert days since 1970-01-01 to a date, with the `civil_from_days` algorithm of Howard Hinnant.
+        // It counts years from 1 March, so that a leap day is the last day of a year.
+        let days = days + 719_468;
+        let era = days / 146_097; // 400 years
+        let day_of_era = days % 146_097;
+        let year_of_era =
+            (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+        let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+        let month_from_march = (5 * day_of_year + 2) / 153;
+        let day = day_of_year - (153 * month_from_march + 2) / 5 + 1;
+        let month = if month_from_march < 10 {
+            month_from_march + 3
+        } else {
+            month_from_march - 9
+        };
+        let year = era * 400 + year_of_era + u64::from(month <= 2);
+
+        write!(
+            f,
+            "{year:04}-{month:02}-{day:02} {:02}:{:02}:{:02} UTC",
+            seconds / 3600,
+            seconds / 60 % 60,
+            seconds % 60
+        )
+    }
+}
+
+/// Format an observation timestamp for display, or "unknown" if it is null or missing
+fn utc_or_unknown(timestamp: Result<Option<u64>, EventError>) -> String {
+    or_unknown(timestamp.map(|timestamp| timestamp.map(Utc)))
+}
+
 /// Rain start event for a station
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct RainStartEvent {
@@ -511,7 +551,7 @@ impl fmt::Display for RainStartEvent {
         write!(
             f,
             "RainStartEvent Data (Timestamp: {}, Serial Number: {}, Hub Serial Number: {})",
-            self.timestamp(),
+            Utc(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
         )
@@ -550,7 +590,7 @@ impl fmt::Display for LightningStrikeEvent {
         write!(
             f,
             "LightningStrikeEvent Data (Timestamp: {}, Serial Number: {}, Hub Serial Number: {}, Strike Distance: {} km, Energy: {})",
-            self.timestamp(),
+            Utc(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
             self.strike_distance(),
@@ -601,7 +641,7 @@ impl fmt::Display for RapidWindEvent {
         write!(
             f,
             "RapidWindEvent Data (Timestamp: {}, Serial Number: {}, Hub Serial Number: {}, Wind Speed: {} m/s, Wind Direction: {}°)",
-            self.timestamp(),
+            Utc(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
             self.wind_speed_mps(),
@@ -651,7 +691,7 @@ impl fmt::Display for ObservationAirEvent {
         write!(
             f,
             "ObservationAirEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Station Pressure: {}, Air Temperature: {}, Relative Humidity: {}%, Lightning Strike Count: {}, Lightning Strike Avg Distance: {} km, Battery Voltage: {}V, Report Interval: {})",
-            or_unknown(self.timestamp()),
+            utc_or_unknown(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
             self.firmware_revision(),
@@ -738,7 +778,7 @@ impl fmt::Display for ObservationSkyEvent {
         write!(
             f,
             "ObservationSkyEvent Data (Timestamp: {}, Serial Number: {}, Hub Serial Number: {}, Firmware Revision: {})",
-            or_unknown(self.timestamp()),
+            utc_or_unknown(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
             self.firmware_revision(),
@@ -851,7 +891,7 @@ impl fmt::Display for ObservationEvent {
         write!(
             f,
             "ObservationEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Wind Lull: {} m/s, Wind Avg: {} m/s, Wind Gust: {} m/s, Wind Direction: {}°, Wind Sample Interval: {}s, Station Pressure: {} MB, Air Temperature: {}°C, Relative Humidity: {}%, Illuminance: {} lux, UV: {} Index, Solar Radiation: {} W/m^2, Rain Previous Minute: {} mm, Precipitation: {}, Lightning Strike Avg Distance: {} km, Lightning Strike Count: {}, Battery: {}V, Report Interval: {} min(s))",
-            or_unknown(self.timestamp()),
+            utc_or_unknown(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
             self.firmware_revision(),
@@ -1088,8 +1128,8 @@ impl fmt::Display for DeviceStatusEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "DeviceStatusEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Uptime: {}, Battery Voltage: {}V, RSSI: {}, Hub RSSI: {}, Debug Enabled: {})",
-            self.timestamp(),
+            "DeviceStatusEvent Data (Timestamp: {}, Serial Number: {}, Hub SN: {}, Firmware Revision: {}, Uptime: {} s, Battery Voltage: {}V, RSSI: {}, Hub RSSI: {}, Debug Enabled: {})",
+            Utc(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
             self.firmware_revision(),
@@ -1118,7 +1158,7 @@ impl DeviceStatusEvent {
         self.timestamp
     }
 
-    /// Time since the last restart. The API does not give a unit.
+    /// Time since the last restart (seconds)
     pub fn uptime(&self) -> u64 {
         self.uptime
     }
@@ -1174,8 +1214,8 @@ impl fmt::Display for HubStatusEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "HubStatusEvent Data (Timestamp: {}, Serial Number: {}, Firmware Revision: {}, Uptime: {}, RSSI: {}, Reset Flags: \"{}\", Radio Status: {}, Radio Network ID: {})",
-            self.timestamp(),
+            "HubStatusEvent Data (Timestamp: {}, Serial Number: {}, Firmware Revision: {}, Uptime: {} s, RSSI: {}, Reset Flags: \"{}\", Radio Status: {}, Radio Network ID: {})",
+            Utc(self.timestamp()),
             self.serial_number(),
             self.firmware_revision(),
             self.uptime(),
@@ -1203,7 +1243,7 @@ impl HubStatusEvent {
         &self.firmware_revision
     }
 
-    /// Time since the last restart. The API does not give a unit.
+    /// Time since the last restart (seconds)
     pub fn uptime(&self) -> u64 {
         self.uptime
     }
@@ -1848,7 +1888,10 @@ mod test {
 
     #[test]
     fn sky_event_displays_a_plain_timestamp() {
-        for (obs, timestamp) in [("[[1493321340]]", "1493321340"), ("[[null]]", "unknown")] {
+        for (obs, timestamp) in [
+            ("[[1493321340]]", "2017-04-27 19:29:00 UTC"),
+            ("[[null]]", "unknown"),
+        ] {
             let packet = format!(
                 r#"{{"serial_number":"SK-1","type":"obs_sky","hub_sn":"HB-1","obs":{obs},"firmware_revision":29}}"#
             );
@@ -1860,6 +1903,21 @@ mod test {
                 text.contains(&format!("(Timestamp: {timestamp},")),
                 "{text}"
             );
+        }
+    }
+
+    #[test]
+    fn unix_time_displays_as_utc() {
+        for (seconds, text) in [
+            (0, "1970-01-01 00:00:00 UTC"),
+            (951_782_400, "2000-02-29 00:00:00 UTC"),
+            (1_798_388_272, "2026-12-27 16:17:52 UTC"),
+            (1_798_761_599, "2026-12-31 23:59:59 UTC"),
+            (1_798_761_600, "2027-01-01 00:00:00 UTC"),
+            // 2100 is not a leap year
+            (4_107_542_400, "2100-03-01 00:00:00 UTC"),
+        ] {
+            assert_eq!(Utc(seconds).to_string(), text);
         }
     }
 

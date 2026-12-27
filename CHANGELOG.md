@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Show timestamps in the text of events and hubs as a date and time in UTC. For example, `2026-12-27 16:17:52 UTC`, not `1798388272`.
+- Show the unit of the uptime, which is seconds, in the text and the documentation.
+
 ## [0.2.2] - 2026-12-27
 
 - Add `Tempest::get_rapid_wind`. It returns the latest rapid wind event, so the speed, direction and time come from one sample.
