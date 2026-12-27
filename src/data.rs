@@ -58,6 +58,22 @@ impl EventType {
     }
 }
 
+impl fmt::Display for EventType {
+    /// Writes the same text as the event inside
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Rain(event) => event.fmt(f),
+            Self::Lightning(event) => event.fmt(f),
+            Self::RapidWind(event) => event.fmt(f),
+            Self::Observation(event) => event.fmt(f),
+            Self::Air(event) => event.fmt(f),
+            Self::Sky(event) => event.fmt(f),
+            Self::DeviceStatus(event) => event.fmt(f),
+            Self::HubStatus(event) => event.fmt(f),
+        }
+    }
+}
+
 impl From<HubStatusEvent> for Hub {
     /// Returns a `Hub` created from `HubStatusEvent`
     fn from(evt: HubStatusEvent) -> Self {
@@ -1817,6 +1833,17 @@ mod test {
 
             assert!(error.starts_with(reason), "{error}");
         }
+    }
+
+    #[test]
+    fn event_type_displays_the_event() {
+        let packet = br#"{"serial_number":"ST-1","type":"evt_precip","hub_sn":"HB-1","evt":[1]}"#;
+        let event = EventType::parse(packet).expect("Invalid packet");
+        let EventType::Rain(rain) = &event else {
+            panic!("Expected a rain event, got {event:?}");
+        };
+
+        assert_eq!(event.to_string(), rain.to_string());
     }
 
     #[test]

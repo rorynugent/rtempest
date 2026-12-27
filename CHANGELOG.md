@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Add `Display` for `EventType`. It writes the same text as the event inside.
 - Add a note to the `SensorStatus` documentation. A station can report that a sensor failed while the sensor still sends correct values.
 
 ## [0.2.1] - 2026-12-22
