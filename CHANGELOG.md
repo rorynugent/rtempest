@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Add `Display` for `EventType`. It writes the same text as the event inside.
+- Fix the timestamp in the text of a sky event. It showed `Some(1493321340)`, not `1493321340`.
 - Add a note to the `SensorStatus` documentation. A station can report that a sensor failed while the sensor still sends correct values.
 
 ## [0.2.1] - 2026-12-22

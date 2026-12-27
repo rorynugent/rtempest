@@ -737,8 +737,8 @@ impl fmt::Display for ObservationSkyEvent {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "ObservationSkyEvent Data (Timestamp: {:?}, Serial Number: {}, Hub Serial Number: {}, Firmware Revision: {})",
-            self.timestamp().unwrap_or_default(),
+            "ObservationSkyEvent Data (Timestamp: {}, Serial Number: {}, Hub Serial Number: {}, Firmware Revision: {})",
+            or_unknown(self.timestamp()),
             self.serial_number(),
             self.hub_sn(),
             self.firmware_revision(),
@@ -1844,6 +1844,23 @@ mod test {
         };
 
         assert_eq!(event.to_string(), rain.to_string());
+    }
+
+    #[test]
+    fn sky_event_displays_a_plain_timestamp() {
+        for (obs, timestamp) in [("[[1493321340]]", "1493321340"), ("[[null]]", "unknown")] {
+            let packet = format!(
+                r#"{{"serial_number":"SK-1","type":"obs_sky","hub_sn":"HB-1","obs":{obs},"firmware_revision":29}}"#
+            );
+            let event = EventType::parse(packet.as_bytes()).expect("Invalid packet");
+
+            let text = event.to_string();
+
+            assert!(
+                text.contains(&format!("(Timestamp: {timestamp},")),
+                "{text}"
+            );
+        }
     }
 
     #[test]
